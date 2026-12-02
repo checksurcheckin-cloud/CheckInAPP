@@ -237,3 +237,11 @@ textarea:focus-visible {
     align-items: stretch !important;
   }
 }
+
+/* Tableau de bord : une carte large redevient une colonne sur petit écran
+   (sinon elle crée une 2e colonne implicite et déborde). */
+@media (max-width: 880px) {
+  .dashboard-wide {
+    grid-column: auto !important;
+  }
+}

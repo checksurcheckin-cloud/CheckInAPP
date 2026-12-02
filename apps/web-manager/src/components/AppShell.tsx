@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  LayoutDashboard,
 } from 'lucide-react';
 import { colors, gradients, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
@@ -27,6 +28,7 @@ function readCollapsedPreference(): boolean {
 }
 
 const NAV_ITEMS = [
+  { to: '/dashboard', label: 'Accueil', icon: LayoutDashboard },
   { to: '/planning', label: 'Planning', icon: CalendarDays },
   { to: '/presence', label: 'Présence', icon: Radio },
   { to: '/approvals', label: 'Échanges', icon: ArrowLeftRight },

@@ -7,6 +7,7 @@ import { queryClient } from './lib/queryClient';
 import { useRealtimeInvalidation } from './lib/queries';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage'; // page d'accueil
 import { PlanningPage } from './pages/PlanningPage'; // SEUL endroit avec création d'horaires
 import { PresenceLivePage } from './pages/PresenceLivePage';
 import { ShiftApprovalPage } from './pages/ShiftApprovalPage';
@@ -62,13 +63,14 @@ function RootRoutes() {
   return (
     <AppShell>
       <Routes>
-        <Route path="/" element={<Navigate to="/planning" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/planning" element={<PlanningPage />} />
         <Route path="/presence" element={<PresenceLivePage />} />
         <Route path="/approvals" element={<ShiftApprovalPage />} />
         <Route path="/team" element={<TeamPage />} />
         {/* Admin uniquement (décision #37) — un manager qui tape l'URL
-            retombe sur le planning. */}
+            retombe sur l'accueil. */}
         {user.role === 'admin' ? (
           <>
             <Route path="/needs" element={<NeedsPage />} />
@@ -76,7 +78,7 @@ function RootRoutes() {
             <Route path="/settings" element={<SettingsPage />} />
           </>
         ) : null}
-        <Route path="*" element={<Navigate to="/planning" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </AppShell>
   );

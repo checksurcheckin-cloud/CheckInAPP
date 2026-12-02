@@ -28,6 +28,7 @@ import type {
   JointCommittee,
   PlanningMode,
   ResolvedStaffingDay,
+  ManagerDashboard,
   SiteStaffingNeeds,
   StaffingNeedLine,
 } from '@horaires/shared-types';
@@ -338,6 +339,12 @@ export class ApiClient {
     payload: { contractType?: ContractType | null; weeklyContractHours?: number | null; birthDate?: string | null },
   ) {
     return this.request<User>('PATCH', `/users/${userId}/contract`, payload);
+  }
+
+  // ---- Tableau de bord (web-manager, admin/manager) ----
+  // Sans siteId : tous les magasins du périmètre de l'utilisateur.
+  getDashboard(siteId?: string | null) {
+    return this.request<ManagerDashboard>('GET', `/dashboard${toQueryString(siteId ? { siteId } : {})}`);
   }
 
   // ---- Besoins journaliers (admin ; lecture des besoins effectifs pour les managers) ----

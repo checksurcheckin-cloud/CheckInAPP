@@ -957,7 +957,7 @@ Cible : PME de 20-100 employés par site.
     `PATCH /companies/me(/settings)` sont `@Roles('admin')`. web-manager
     masque les onglets Sites et Réglages pour un manager (`AppShell`,
     `adminOnly`) et ne déclare même pas ces routes (`App.tsx`) : l'URL tapée
-    à la main retombe sur le planning. Restent ouverts aux managers :
+    à la main retombe sur l'accueil (décision #41). Restent ouverts aux managers :
     `GET /sites` (annuaire), la présence de leurs magasins et l'appairage
     des tablettes (`/site-devices`, dans leur périmètre, décision #36).
 
@@ -1093,6 +1093,42 @@ Cible : PME de 20-100 employés par site.
       fois par minute) ; « en ligne » = activité dans les 10 dernières minutes.
     - La migration s'applique comme les autres au démarrage du backend sur
       Railway (`applyMigrationsOnRailway`), rien à lancer à la main.
+
+41. **Tableau de bord = page d'accueil de web-manager** (`/dashboard`,
+    `DashboardPage` ; `/` et les URL inconnues y mènent, plus le planning).
+    Une seule route backend, `GET /dashboard?siteId=` (admin/manager,
+    `src/dashboard`), calculée à la demande — pas de table ni de cache.
+    - **Périmètre** : sans `siteId`, tous les magasins de l'utilisateur
+      (tous pour un admin ou un manager non limité, ses magasins gérés
+      sinon, décision #36) ; un `siteId` hors périmètre = 403, d'une autre
+      entreprise = 404. Contrairement au planning, aucune lecture des autres
+      magasins pour un manager limité : le tableau de bord mélange présence
+      et échanges à valider, déjà filtrés à ses magasins.
+    - **Aujourd'hui** : en poste / en pause / départs non pointés (même
+      calcul que la présence, `TimeEntriesService.getPresence`), attendus plus
+      tard, **retards** (shift publié et assigné commencé depuis plus de
+      10 min, sans arrivée pointée sur ce site depuis 3 h avant le début),
+      créneaux libres aujourd'hui et demain — en mode « selon les besoins »,
+      personnes assignées / demandées (même correspondance que
+      `ensureShiftMatchesNeed`).
+    - **À traiter** : échanges et créneaux libres avec candidats, échanges
+      sans preneur, brouillons pas terminés (cette semaine / la suivante),
+      alertes de conformité des 7 prochains jours (`ComplianceService.check`,
+      sans les `info`), créneaux libres sans candidat qui commencent dans les
+      72 h. Chaque tuile mène à la page où agir — rien ne se publie ni ne se
+      valide depuis le tableau de bord (la publication garde sa confirmation
+      des alertes, décision #39).
+    - **Semaine** (lundi–dimanche, heure du site) : heures planifiées
+      (brouillons compris) et pointées par jour (arrivée → départ, pauses
+      déduites, jour de l'arrivée ; session ouverte comptée jusqu'à
+      maintenant sauf départ oublié > 16 h), créneaux libres ou besoins
+      manquants par jour, heures par employé face au contrat (temps partiel :
+      ses heures ; temps plein ou non renseigné : 40 h ; étudiant/flexi : pas
+      de plafond hebdomadaire), indisponibilités déclarées des 7 prochains
+      jours (exception à la date > récurrence, décision #8).
+    - Rafraîchi chaque minute (les retards dépendent de l'heure, et la
+      préparation du planning n'émet pas de signal, décision #23) et sur les
+      signaux temps réel (`queryKeys.dashboard` dans `INVALIDATIONS`).
 
 ## Stack
 

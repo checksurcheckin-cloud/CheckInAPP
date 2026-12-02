@@ -63,6 +63,55 @@ export interface SiteStaffingNeeds {
   dates: { date: string; needs: StaffingNeedLine[] }[];
 }
 
+// Tableau de bord d'accueil de web-manager (GET /dashboard).
+export interface DashboardPerson {
+  userId: string;
+  name: string;
+}
+
+export interface ManagerDashboard {
+  generatedAt: string;
+  sites: { id: string; name: string }[];
+  planningMode: PlanningMode;
+  today: {
+    date: string; // YYYY-MM-DD
+    present: number;
+    onBreak: number;
+    expectedLater: number;
+    late: (DashboardPerson & { shiftId: string; siteName: string; startsAt: string; endsAt: string; minutesLate: number })[];
+    missingClockOut: (DashboardPerson & { siteName: string; since: string })[];
+    openShifts: { date: string; shiftId: string; siteName: string; startsAt: string; endsAt: string; roleNeeded: string | null }[];
+    openShiftsToday: number;
+    openShiftsTomorrow: number;
+    // Mode « selon les besoins » seulement.
+    needs: { today: { wanted: number; covered: number }; tomorrow: { wanted: number; covered: number } } | null;
+  };
+  toHandle: {
+    approvals: number;
+    swapsWithoutCandidate: number;
+    draftsThisWeek: number;
+    draftsNextWeek: number;
+    compliance: {
+      errors: number;
+      warnings: number;
+      items: (DashboardPerson & { severity: 'error' | 'warning'; date: string; message: string })[];
+    };
+    urgentOpenShifts: number;
+  };
+  week: {
+    weekStart: string;
+    days: { date: string; plannedMinutes: number; workedMinutes: number; openShifts: number; missingNeeds: number | null }[];
+    employees: (DashboardPerson & {
+      contractType: ContractType | null;
+      contractMinutes: number | null;
+      plannedMinutes: number;
+      workedMinutes: number;
+      overContract: boolean;
+    })[];
+    unavailabilities: { date: string; people: (DashboardPerson & { label: string })[] }[];
+  };
+}
+
 export interface ResolvedStaffingDay {
   date: string; // YYYY-MM-DD
   source: 'weekly' | 'date';

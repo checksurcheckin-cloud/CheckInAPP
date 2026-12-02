@@ -21,6 +21,8 @@ export const queryKeys = {
   compliance: ['compliance'] as const,
   complianceRange: (siteId: string, from: string, to: string) => ['compliance', siteId, from, to] as const,
   jointCommittees: ['joint-committees'] as const,
+  dashboard: ['dashboard'] as const,
+  dashboardForSite: (siteId: string) => ['dashboard', siteId] as const,
   staffingNeeds: ['staffing-needs'] as const,
   siteStaffingNeeds: (siteId: string) => ['staffing-needs', 'site', siteId] as const,
   resolvedStaffingNeeds: (siteId: string, from: string, to: string) =>
@@ -114,6 +116,17 @@ export function useResolvedStaffingNeeds(siteId: string | null, from: string, to
   });
 }
 
+// Tableau de bord d'accueil ; siteId null = tous les magasins du périmètre.
+// Rechargé chaque minute : les retards dépendent de l'heure, et la
+// préparation du planning n'émet pas de signal temps réel (décision #23).
+export function useDashboard(siteId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.dashboardForSite(siteId ?? 'all'),
+    queryFn: () => apiClient.getDashboard(siteId),
+    refetchInterval: 60_000,
+  });
+}
+
 export function useCompany() {
   return useQuery({ queryKey: queryKeys.company, queryFn: () => apiClient.getMyCompany() });
 }
@@ -123,13 +136,13 @@ export function useCompany() {
 // `shifts:changed` ; `users:changed` couvre aussi les magasins gérés, d'où
 // le périmètre.
 const INVALIDATIONS: Record<string, QueryKey[]> = {
-  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance],
-  'availabilities:changed': [queryKeys.availabilities],
-  'time-entries:changed': [queryKeys.presence],
-  'settings:changed': [queryKeys.company, queryKeys.compliance],
-  'sites:changed': [queryKeys.siteScope, queryKeys.compliance],
-  'staffing-needs:changed': [queryKeys.staffingNeeds],
-  'users:changed': [queryKeys.users, queryKeys.siteScope, queryKeys.compliance],
+  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard],
+  'availabilities:changed': [queryKeys.availabilities, queryKeys.dashboard],
+  'time-entries:changed': [queryKeys.presence, queryKeys.dashboard],
+  'settings:changed': [queryKeys.company, queryKeys.compliance, queryKeys.dashboard],
+  'sites:changed': [queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard],
+  'staffing-needs:changed': [queryKeys.staffingNeeds, queryKeys.dashboard],
+  'users:changed': [queryKeys.users, queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard],
 };
 
 export function useRealtimeInvalidation(socket: Socket | null) {

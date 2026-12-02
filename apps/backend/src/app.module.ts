@@ -15,6 +15,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { ComplianceModule } from './compliance/compliance.module';
 import { StaffingNeedsModule } from './staffing-needs/staffing-needs.module';
 import { PlatformModule } from './platform/platform.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { PlatformModule } from './platform/platform.module';
     ComplianceModule,
     StaffingNeedsModule,
     PlatformModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}

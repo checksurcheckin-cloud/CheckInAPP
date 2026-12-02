@@ -1,23 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Megaphone, Users, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
-import type { PendingShiftOffer, Site, User } from '@horaires/shared-types';
+import type { PendingShiftOffer, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, usePendingOffers, useSiteScope, useUsers } from '../lib/queries';
 import { Dialog } from '../components/Dialog';
+import { MarketProposalDialog, marketScopeLabel } from '../components/MarketProposalDialog';
+import { durationMinutes, formatDurationLabel } from '../lib/date';
 
 const NO_OFFERS: PendingShiftOffer[] = [];
 const NO_USERS: User[] = [];
 const NO_SITES: Site[] = [];
 
-// Page "Échanges à valider" : toutes les offres d'échange encore ouvertes du
-// marché de shifts, candidatures comprises — y compris celles sans aucun
-// candidat, pour que le manager voie ce qui reste sans preneur — plus les
-// créneaux libres du planning (publiés sans titulaire) qui ont reçu au moins
-// une candidature. Plusieurs employés peuvent candidater sur la même entrée ;
-// le manager choisit lequel approuver dans le menu déroulant.
+// Page « Shift market » : tout ce qui est en jeu sur le marché de shifts, en
+// deux blocs — les shifts ouverts (publiés par un manager sans titulaire,
+// avec ou sans candidat, et leur public) et les échanges proposés par les
+// employés (y compris ceux sans preneur). Plusieurs employés peuvent
+// candidater sur la même entrée ; le manager choisit lequel approuver.
 export function ShiftApprovalPage() {
   const queryClient = useQueryClient();
   // Un employé peut candidater (ou un autre manager valider/rejeter) pendant
@@ -35,6 +36,12 @@ export function ShiftApprovalPage() {
   // Candidat sélectionné dans le menu déroulant, par offre — par défaut le
   // premier candidat s'il y en a.
   const [selectedCandidate, setSelectedCandidate] = useState<Record<string, string>>({});
+  // Shift ouvert dont on modifie le public (MarketProposalDialog).
+  const [marketTarget, setMarketTarget] = useState<Shift | null>(null);
+
+  const byStart = (a: PendingShiftOffer, b: PendingShiftOffer) => a.shift.startsAt.localeCompare(b.shift.startsAt);
+  const openShifts = useMemo(() => offers.filter((o) => o.kind === 'open_shift').sort(byStart), [offers]);
+  const swaps = useMemo(() => offers.filter((o) => o.kind === 'swap').sort(byStart), [offers]);
 
   useEffect(() => {
     setSelectedCandidate((current) => {
@@ -85,102 +92,193 @@ export function ShiftApprovalPage() {
     }
   };
 
+  const proposeOnMarket = async (shiftId: string, payload: ProposeShiftOnMarketPayload) => {
+    await apiClient.proposeShiftOnMarket(shiftId, payload);
+    await load();
+  };
+
   const siteName = (siteId: string) => sites.find((s) => s.id === siteId)?.name ?? siteId;
   const userName = (userId: string) => {
     const u = users.find((candidate) => candidate.id === userId);
     return u ? `${u.firstName} ${u.lastName}` : userId;
   };
 
+  const shiftCell = (offer: PendingShiftOffer) => (
+    <>
+      <span style={styles.shiftMain}>
+        {new Date(offer.shift.startsAt).toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short' })}{' '}
+        · {time(offer.shift.startsAt)}–{time(offer.shift.endsAt)}
+      </span>
+      <span style={styles.shiftSub}>
+        {formatDurationLabel(durationMinutes(offer.shift.startsAt, offer.shift.endsAt))}
+        {offer.shift.roleNeeded ? ` · ${offer.shift.roleNeeded}` : ''}
+      </span>
+    </>
+  );
+
+  const candidateCell = (offer: PendingShiftOffer) =>
+    offer.candidates.length > 0 ? (
+      <select
+        style={styles.select}
+        value={selectedCandidate[offer.id] ?? ''}
+        onChange={(e) => setSelectedCandidate((prev) => ({ ...prev, [offer.id]: e.target.value }))}
+      >
+        {offer.candidates.map((c) => (
+          <option key={c.id} value={c.userId}>
+            {userName(c.userId)}
+          </option>
+        ))}
+      </select>
+    ) : (
+      <span style={styles.noCandidate}>Aucun candidat pour l'instant</span>
+    );
+
+  const actionsCell = (offer: PendingShiftOffer) => {
+    const busy = busyId === offer.id;
+    const hasCandidates = offer.candidates.length > 0;
+    const isSwap = offer.kind === 'swap';
+    return (
+      <div style={styles.actions}>
+        <button
+          className="btn"
+          style={styles.approveButton}
+          disabled={busy || !hasCandidates}
+          onClick={() => approve(offer)}
+          title={hasCandidates ? undefined : 'Aucun candidat à valider'}
+        >
+          <Check size={14} strokeWidth={2.5} />
+          Valider
+        </button>
+        {isSwap || hasCandidates ? (
+          <button
+            className="btn"
+            style={styles.rejectButton}
+            disabled={busy}
+            onClick={() => reject(offer)}
+            title={isSwap ? 'Retirer cette offre du marché' : 'Refuser les candidatures (le shift reste sur le marché)'}
+          >
+            <X size={14} strokeWidth={2.5} />
+            {isSwap ? 'Retirer' : 'Refuser'}
+          </button>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div>
-      <h1 style={styles.title}>Échanges à valider</h1>
+      <h1 style={styles.title}>Shift market</h1>
+      <p style={styles.intro}>
+        Les shifts ouverts publiés sans titulaire et les échanges proposés par les employés. Quand plusieurs personnes
+        candidatent, choisissez-en une puis validez.
+      </p>
 
       {isLoading ? (
         <p style={styles.muted}>Chargement…</p>
-      ) : offers.length === 0 ? (
-        <p style={styles.muted}>Aucun échange ni candidature à valider sur le marché de shifts actuellement.</p>
       ) : (
-        <div style={styles.tableWrap}>
-        <table className="data-table" style={styles.table}>
-          <thead>
-            <tr>
-              <th style={styles.th}>Shift</th>
-              <th style={styles.th}>Proposé par</th>
-              <th style={styles.th}>Candidat</th>
-              <th style={styles.th} />
-            </tr>
-          </thead>
-          <tbody>
-            {offers.map((offer) => {
-              const busy = busyId === offer.id;
-              const hasCandidates = offer.candidates.length > 0;
-              return (
-                <tr key={offer.id}>
-                  <td style={styles.td}>
-                    {siteName(offer.shift.siteId)} —{' '}
-                    {new Date(offer.shift.startsAt).toLocaleString('fr-BE', {
-                      weekday: 'short',
-                      day: '2-digit',
-                      month: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </td>
-                  <td style={styles.td}>
-                    {offer.offeredBy ? userName(offer.offeredBy) : <span style={styles.openSlot}>Créneau libre</span>}
-                  </td>
-                  <td style={styles.td}>
-                    {hasCandidates ? (
-                      <select
-                        style={styles.select}
-                        value={selectedCandidate[offer.id] ?? ''}
-                        onChange={(e) => setSelectedCandidate((prev) => ({ ...prev, [offer.id]: e.target.value }))}
-                      >
-                        {offer.candidates.map((c) => (
-                          <option key={c.id} value={c.userId}>
-                            {userName(c.userId)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <span style={styles.noCandidate}>Aucun candidat pour l'instant</span>
-                    )}
-                  </td>
-                  <td style={styles.td}>
-                    <div style={styles.actions}>
-                      <button
-                        className="btn"
-                        style={styles.approveButton}
-                        disabled={busy || !hasCandidates}
-                        onClick={() => approve(offer)}
-                        title={hasCandidates ? undefined : 'Aucun candidat à valider'}
-                      >
-                        <Check size={14} strokeWidth={2.5} />
-                        Valider
-                      </button>
-                      <button
-                        className="btn"
-                        style={styles.rejectButton}
-                        disabled={busy}
-                        onClick={() => reject(offer)}
-                        title={
-                          offer.kind === 'swap'
-                            ? 'Retirer cette offre du marché'
-                            : 'Refuser les candidatures (le créneau reste sur le marché)'
-                        }
-                      >
-                        <X size={14} strokeWidth={2.5} />
-                        {offer.kind === 'swap' ? 'Retirer' : 'Refuser'}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        </div>
+        <>
+          <section style={styles.section}>
+            <div style={styles.sectionHeader}>
+              <Megaphone size={18} color={colors.accent} />
+              <h2 style={styles.sectionTitle}>Shifts ouverts</h2>
+              <span style={styles.count}>{openShifts.length}</span>
+            </div>
+            <p style={styles.hint}>
+              Publiés par un manager sans titulaire : ils apparaissent sur le marché de l'app mobile pour le public choisi.
+            </p>
+            {openShifts.length === 0 ? (
+              <p style={styles.empty}>Aucun shift ouvert à venir — publiez un shift sans titulaire depuis le planning.</p>
+            ) : (
+              <div style={styles.tableWrap}>
+                <table className="data-table" style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>Shift</th>
+                      <th style={styles.th}>Magasin</th>
+                      <th style={styles.th}>Proposé à</th>
+                      <th style={styles.th}>Candidats</th>
+                      <th style={styles.th} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openShifts.map((offer) => (
+                      <tr key={offer.id}>
+                        <td style={styles.td}>{shiftCell(offer)}</td>
+                        <td style={styles.td}>{siteName(offer.shift.siteId)}</td>
+                        <td style={styles.td}>
+                          <button
+                            className="btn"
+                            style={styles.audienceButton}
+                            onClick={() => setMarketTarget(offer.shift)}
+                            title="Changer à qui ce shift est proposé"
+                          >
+                            <Users size={13} />
+                            {marketScopeLabel(offer.shift)}
+                          </button>
+                        </td>
+                        <td style={styles.td}>
+                          {candidateCell(offer)}
+                          {offer.candidates.length > 1 ? (
+                            <span style={styles.shiftSub}>{offer.candidates.length} candidats</span>
+                          ) : null}
+                        </td>
+                        <td style={styles.td}>{actionsCell(offer)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section style={styles.section}>
+            <div style={styles.sectionHeader}>
+              <ArrowLeftRight size={18} color={colors.primary} />
+              <h2 style={styles.sectionTitle}>Échanges entre employés</h2>
+              <span style={styles.count}>{swaps.length}</span>
+            </div>
+            <p style={styles.hint}>
+              Un employé cède un de ses shifts : il le garde tant que vous n'avez pas validé un remplaçant.
+            </p>
+            {swaps.length === 0 ? (
+              <p style={styles.empty}>Aucun échange en cours.</p>
+            ) : (
+              <div style={styles.tableWrap}>
+                <table className="data-table" style={styles.table}>
+                  <thead>
+                    <tr>
+                      <th style={styles.th}>Shift</th>
+                      <th style={styles.th}>Magasin</th>
+                      <th style={styles.th}>Proposé par</th>
+                      <th style={styles.th}>Candidat</th>
+                      <th style={styles.th} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {swaps.map((offer) => (
+                      <tr key={offer.id}>
+                        <td style={styles.td}>{shiftCell(offer)}</td>
+                        <td style={styles.td}>{siteName(offer.shift.siteId)}</td>
+                        <td style={styles.td}>{offer.offeredBy ? userName(offer.offeredBy) : '—'}</td>
+                        <td style={styles.td}>{candidateCell(offer)}</td>
+                        <td style={styles.td}>{actionsCell(offer)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
       )}
+
+      <MarketProposalDialog
+        shift={marketTarget}
+        sites={sites}
+        users={users}
+        onClose={() => setMarketTarget(null)}
+        onSave={proposeOnMarket}
+      />
 
       <Dialog
         open={errorMessage !== null}
@@ -194,8 +292,43 @@ export function ShiftApprovalPage() {
   );
 }
 
+function time(iso: string) {
+  return new Date(iso).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+}
+
 const styles: Record<string, React.CSSProperties> = {
-  title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, marginBottom: spacing.lg },
+  title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, margin: 0 },
+  intro: { fontSize: typography.sizes.sm, color: colors.textSecondary, margin: `${spacing.xs}px 0 ${spacing.lg}px` },
+  section: { marginBottom: spacing.xl },
+  sectionHeader: { display: 'flex', alignItems: 'center', gap: spacing.sm },
+  sectionTitle: { fontSize: typography.sizes.lg, fontWeight: 700, color: colors.textPrimary, margin: 0 },
+  count: {
+    fontSize: typography.sizes.xs,
+    fontWeight: 700,
+    color: colors.textSecondary,
+    backgroundColor: colors.background,
+    border: `1px solid ${colors.border}`,
+    borderRadius: radius.full,
+    padding: '1px 8px',
+  },
+  hint: { fontSize: typography.sizes.sm, color: colors.textSecondary, margin: `2px 0 ${spacing.sm}px` },
+  empty: { fontSize: typography.sizes.sm, color: colors.textSecondary, fontStyle: 'italic', margin: 0 },
+  shiftMain: { display: 'block', fontWeight: 600, textTransform: 'capitalize' },
+  shiftSub: { display: 'block', fontSize: typography.sizes.xs, color: colors.textSecondary, marginTop: 2 },
+  audienceButton: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    padding: `2px ${spacing.sm}px`,
+    borderRadius: radius.full,
+    border: `1px solid ${colors.accent}`,
+    backgroundColor: colors.accentTint,
+    color: colors.accent,
+    fontWeight: 600,
+    fontSize: typography.sizes.sm,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  },
   muted: { color: colors.textSecondary },
   tableWrap: {
     backgroundColor: colors.surface,
@@ -204,7 +337,7 @@ const styles: Record<string, React.CSSProperties> = {
     overflowX: 'auto',
     boxShadow: shadows.sm,
   },
-  table: { width: '100%', minWidth: 560, borderCollapse: 'collapse' },
+  table: { width: '100%', minWidth: 720, borderCollapse: 'collapse' },
   th: {
     textAlign: 'left',
     padding: spacing.sm,

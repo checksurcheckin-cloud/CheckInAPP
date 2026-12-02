@@ -31,7 +31,7 @@ const NAV_ITEMS = [
   { to: '/dashboard', label: 'Accueil', icon: LayoutDashboard },
   { to: '/planning', label: 'Planning', icon: CalendarDays },
   { to: '/presence', label: 'Présence', icon: Radio },
-  { to: '/approvals', label: 'Échanges', icon: ArrowLeftRight },
+  { to: '/approvals', label: 'Shift market', icon: ArrowLeftRight },
   { to: '/team', label: 'Équipe', icon: Users },
   // Réservés à l'admin (décision #37) : un manager ne crée ni ne modifie de
   // site, et ne touche pas aux réglages de l'entreprise.

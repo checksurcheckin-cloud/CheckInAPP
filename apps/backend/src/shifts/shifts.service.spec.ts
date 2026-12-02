@@ -1190,16 +1190,17 @@ describe('ShiftsService', () => {
       expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'shifts:changed');
     });
 
-    it('lists open shifts with applications for the manager, in the candidate shape', async () => {
+    it('lists every open shift for the manager, with or without applications, in the candidate shape', async () => {
       prisma.shiftOffer.findMany.mockResolvedValue([]);
       const appliedAt = new Date('2026-09-01T09:00:00.000Z');
       prisma.shift.findMany.mockResolvedValue([
         { ...openShift, applications: [{ id: 'app-1', shiftId: 'open-1', userId: 'user-1', createdAt: appliedAt }] },
+        { ...openShift, id: 'open-2', applications: [] },
       ]);
 
       const result = await service.listPendingOffersForManager('company-a');
 
-      expect(prisma.shift.findMany.mock.calls[0][0].where).toMatchObject({ applications: { some: {} } });
+      expect(prisma.shift.findMany.mock.calls[0][0].where).not.toHaveProperty('applications');
       expect(result).toEqual([
         {
           kind: 'open_shift',
@@ -1209,6 +1210,15 @@ describe('ShiftsService', () => {
           offeredBy: null,
           createdAt: appliedAt,
           candidates: [{ id: 'app-1', offerId: 'open-1', userId: 'user-1', createdAt: appliedAt }],
+        },
+        {
+          kind: 'open_shift',
+          id: 'open-2',
+          shiftId: 'open-2',
+          shift: { ...openShift, id: 'open-2' },
+          offeredBy: null,
+          createdAt: null,
+          candidates: [],
         },
       ]);
     });

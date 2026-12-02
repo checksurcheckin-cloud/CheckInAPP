@@ -179,7 +179,7 @@ function ToHandleSection({ data }: { data: ManagerDashboard }) {
           to="/approvals"
           icon={ArrowLeftRight}
           count={t.approvals}
-          title="Échanges et candidatures à valider"
+          title="Shift market : candidatures à valider"
           detail={t.swapsWithoutCandidate > 0 ? `${t.swapsWithoutCandidate} échange(s) encore sans preneur` : 'Choisir parmi les candidats'}
         />
         <Action

@@ -775,10 +775,14 @@ Cible : PME de 20-100 employés par site.
       que soit la voie (validation d'un candidat ou glisser-déposer sur le
       planning) ; `remove()` les supprime avant le shift (contrainte FK) ;
       changer le site d'un employé efface ses candidatures à venir.
-    - « Échanges à valider » (web-manager) n'affiche un créneau libre que
-      s'il a au moins un candidat — sans candidat, il est déjà visible sur la
-      ligne « Shifts disponibles ». Le client API choisit la bonne route selon
-      `kind` (`applyToMarketEntry`, `approveMarketEntry`, `rejectMarketEntry`).
+    - La page **« Shift market »** de web-manager (ex « Échanges à valider »,
+      route `/approvals`, `ShiftApprovalPage`) montre deux blocs : **Shifts
+      ouverts** (tous les créneaux libres publiés à venir, avec ou sans
+      candidat — `listPendingOffersForManager` ne filtre plus sur les
+      candidatures —, leur public modifiable via `MarketProposalDialog`,
+      décision #33) et **Échanges entre employés** (offres `swap`, y compris
+      sans preneur). Le client API choisit la bonne route selon `kind`
+      (`applyToMarketEntry`, `approveMarketEntry`, `rejectMarketEntry`).
 
 31. **checkin-mobile est identique pour tous les rôles : un manager n'y a
     PAS d'espace manager.** Plus d'onglets Présence ni Échanges conditionnés

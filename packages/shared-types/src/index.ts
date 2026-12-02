@@ -281,7 +281,9 @@ export interface PendingShiftOffer {
   shiftId: string;
   shift: Shift;
   offeredBy: string | null;
-  createdAt: string;
+  // Échange : date de l'offre ; créneau libre : première candidature (null
+  // s'il n'y en a pas encore).
+  createdAt: string | null;
   candidates: ShiftOfferCandidate[];
 }
 

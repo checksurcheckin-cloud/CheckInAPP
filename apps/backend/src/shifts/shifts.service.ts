@@ -211,11 +211,10 @@ export class ShiftsService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Créneaux libres : seulement ceux qui ont au moins un candidat — ceux
-    // sans candidat sont déjà visibles sur la ligne « Shifts disponibles »
-    // du planning, inutile de les répéter ici.
+    // Créneaux libres publiés par les managers, avec ou sans candidat : la
+    // page Shift market (web-manager) les montre tous, dans leur propre bloc.
     const openShifts = await this.prisma.shift.findMany({
-      where: { ...openShiftWhere(companyId), ...siteFilter, applications: { some: {} } },
+      where: { ...openShiftWhere(companyId), ...siteFilter },
       include: { applications: { orderBy: { createdAt: 'asc' } } },
       orderBy: { startsAt: 'asc' },
     });
@@ -236,7 +235,8 @@ export class ShiftsService {
         shiftId: shift.id,
         shift,
         offeredBy: null,
-        createdAt: applications[0].createdAt,
+        // Première candidature (null tant qu'il n'y en a aucune).
+        createdAt: (applications[0]?.createdAt ?? null) as Date | null,
         // Même forme que ShiftOfferCandidate pour que les écrans manager
         // traitent les deux sortes d'entrées de la même façon.
         candidates: applications.map((a) => ({ id: a.id, offerId: a.shiftId, userId: a.userId, createdAt: a.createdAt })),

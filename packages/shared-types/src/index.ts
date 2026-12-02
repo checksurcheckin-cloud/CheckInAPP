@@ -282,6 +282,34 @@ export interface UpdateWorkEntryPayload {
   comment: string;
 }
 
+// Export vers le secrétariat social (décision #46).
+export interface PayrollExportSummary {
+  id: string;
+  month: string;
+  format: string;
+  fileName: string;
+  fileHash: string;
+  rowCount: number;
+  isCorrection: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PayrollExportPreview {
+  month: string;
+  periodStatus: PayPeriodStatus;
+  rowCount: number;
+  // Premières lignes, colonnes de la spec (matricule … motif).
+  rows: string[][];
+  issues: {
+    unmappedCodes: { code: string; status: string; employees: string[] }[];
+    missingPayrollIds: { userId: string; name: string }[];
+    unitMismatches: { code: string; entryUnit: string; exportUnit: string }[];
+  };
+  blocking: boolean;
+  exports: PayrollExportSummary[];
+}
+
 // Tableau de bord d'accueil de web-manager (GET /dashboard).
 export interface DashboardPerson {
   userId: string;

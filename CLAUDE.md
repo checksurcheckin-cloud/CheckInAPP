@@ -1245,9 +1245,7 @@ Cible : PME de 20-100 employés par site.
       document traité comme une donnée. Le document n'est ni stocké ni
       journalisé (nom, taille, nombre de propositions — `pay_codes_ai_import`).
       RGPD : Anthropic = sous-traitant à déclarer. Sans clé : saisie manuelle.
-    - **Pas encore fait (spec)** : export CSV générique (une ligne par salarié, jour et code, refusé si un
-      code utilisé n'a pas de correspondance) et sa trace (`payroll_export`,
-      hash). Écart à traiter : la spec veut un pointage brut jamais modifié,
+    - Prestations validées (décision #44), clôture (#45), export (#46). Écart à traiter : la spec veut un pointage brut jamais modifié,
       or `TimeEntry` est aujourd'hui modifiable par un manager (`isEdited`,
       `editReason`) — les corrections devraient passer dans une couche à part.
 
@@ -1291,7 +1289,7 @@ Cible : PME de 20-100 employés par site.
       catalogue aux managers (la page Codes de paie est admin). Temps réel :
       `work-entries:changed` ; les pointages et absences rechargent aussi
       les anomalies.
-    - Clôture des mois : décision #45. Pas encore : l'export.
+    - Clôture des mois : décision #45 ; export : décision #46.
 
 45. **Clôture des périodes de paie : c'est le mois qui porte le verrou.**
     `PayPeriod` (`companyId`, `month` "2026-11", unique) : `open` (aucune
@@ -1319,6 +1317,34 @@ Cible : PME de 20-100 employés par site.
     - web-manager : bandeau « Période de paie » en haut de Prestations
       (statut, liste de contrôle, Mettre en revue / Clôturer le mois /
       Rouvrir) ; mois clôturé = actions masquées ou désactivées.
+
+46. **Export vers le secrétariat social : CSV générique, mois clôturé
+    seulement, rien ne part en silence.** `src/payroll-exports`, admin
+    uniquement. Format de la spec (`checkin-csv-v1`,
+    `payroll-export-builder.ts`, fonctions pures) : une ligne par salarié,
+    jour et code — `matricule_externe, nom, statut, date, code_checkin,
+    code_externe, quantite, unite, motif` —, CSV UTF-8 avec BOM (Excel),
+    virgule, décimales avec un point. Seules les prestations **validées**
+    d'un mois **clôturé** (décision #45). Le code externe vient de la
+    correspondance de la catégorie de l'employé (étudiant / flexi depuis
+    `contractType`, sinon `payrollStatus`), à défaut de la correspondance
+    générale ; l'unité suit l'`exportUnit` (7.50, 7:30 ou jours).
+    - **Export refusé (409)** tant qu'un code utilisé n'a pas de
+      correspondance pour la catégorie concernée, qu'un employé exporté n'a
+      pas de matricule (`externalPayrollId`), ou qu'une unité est
+      incompatible (jamais de conversion heures ↔ jours) — l'aperçu
+      (`GET /payroll-exports/month/:month`) liste ces points avec un lien
+      pour les corriger.
+    - **Trace** : `PayrollExport` (jamais modifié) garde le fichier, son
+      empreinte SHA-256, le nombre de lignes, qui et quand ; un second
+      export du même mois (période rouverte puis reclôturée) est marqué
+      `isCorrection` et nommé « rectificatif ». Re-téléchargeable à
+      l'identique. `AuditLog` `payroll_exported`.
+    - web-manager : bouton « Exporter pour le secrétariat social » sur le
+      bandeau d'un mois clôturé (Prestations) → aperçu, points bloquants,
+      génération et téléchargement, exports précédents.
+    - Pas encore : formats propres à chaque secrétariat (adaptateurs),
+      envoi automatique (SFTP / API).
 
 ## Stack
 

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileDown,
   History,
   Lock,
   Pencil,
@@ -28,6 +29,7 @@ import { queryKeys, useSiteScope, useUsers } from '../lib/queries';
 import { useAuth } from '../services/AuthService';
 import { SiteSelect } from '../components/SiteSelect';
 import { dialogStyles } from '../components/ContractDialog';
+import { PayrollExportDialog } from '../components/PayrollExportDialog';
 
 const NO_ENTRIES: WorkEntry[] = [];
 const NO_ANOMALIES: WorkEntryAnomaly[] = [];
@@ -102,6 +104,7 @@ export function PrestationsPage() {
   const locked = period?.status === 'closed';
   const [overtime, setOvertime] = useState<{ anomaly: WorkEntryAnomaly; entry: WorkEntry } | null>(null);
   const [historyOf, setHistoryOf] = useState<WorkEntry | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.workEntries });
 
@@ -218,6 +221,7 @@ export function PrestationsPage() {
           onReview={() => void run(() => apiClient.reviewPayPeriod(month), 'Action impossible', 'Période mise en revue : terminez les validations avant la clôture.')}
           onClose={() => void run(() => apiClient.closePayPeriod(month), 'Clôture impossible', 'Période clôturée : plus aucune prestation de ce mois ne peut être modifiée.')}
           onReopen={() => setCommentDialog({ action: 'reopen' })}
+          onExport={() => setExportOpen(true)}
         />
       ) : null}
 
@@ -443,6 +447,8 @@ export function PrestationsPage() {
         />
       ) : null}
 
+      {exportOpen ? <PayrollExportDialog month={month} onClose={() => setExportOpen(false)} /> : null}
+
       {historyOf ? <HistoryDialog entry={historyOf} users={users} onClose={() => setHistoryOf(null)} /> : null}
     </div>
   );
@@ -464,6 +470,7 @@ function PeriodBanner({
   onReview,
   onClose,
   onReopen,
+  onExport,
 }: {
   period: PayPeriod;
   isAdmin: boolean;
@@ -471,6 +478,7 @@ function PeriodBanner({
   onReview: () => void;
   onClose: () => void;
   onReopen: () => void;
+  onExport: () => void;
 }) {
   const status = PERIOD_STATUS[period.status];
   const c = period.checklist;
@@ -514,9 +522,14 @@ function PeriodBanner({
           </button>
         ) : null}
         {isAdmin && period.status === 'closed' ? (
-          <button className="btn" style={styles.secondaryButton} disabled={busy} onClick={onReopen}>
-            Rouvrir
-          </button>
+          <>
+            <button className="btn" style={styles.secondaryButton} disabled={busy} onClick={onReopen}>
+              Rouvrir
+            </button>
+            <button className="btn btn-gradient" style={styles.primaryButton} disabled={busy} onClick={onExport}>
+              <FileDown size={15} /> Exporter pour le secrétariat social
+            </button>
+          </>
         ) : null}
       </div>
       {items.length > 0 ? (

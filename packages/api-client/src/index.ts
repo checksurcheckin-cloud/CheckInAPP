@@ -29,6 +29,8 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  PayrollExportPreview,
+  PayrollExportSummary,
   PayPeriod,
   WorkEntry,
   WorkEntryAnomaly,
@@ -407,6 +409,19 @@ export class ApiClient {
 
   acknowledgeWorkAnomaly(key: string, comment: string) {
     return this.request<{ key: string }>('POST', '/work-entries/anomalies/ack', { key, comment });
+  }
+
+  // ---- Export vers le secrétariat social (admin, décision #46) ----
+  getPayrollExportPreview(month: string) {
+    return this.request<PayrollExportPreview>('GET', `/payroll-exports/month/${month}`);
+  }
+
+  createPayrollExport(month: string) {
+    return this.request<PayrollExportSummary & { content: string }>('POST', `/payroll-exports/month/${month}`);
+  }
+
+  downloadPayrollExport(id: string) {
+    return this.request<{ fileName: string; content: string; fileHash: string }>('GET', `/payroll-exports/${id}/download`);
   }
 
   // ---- Périodes de paie (décision #45) ----

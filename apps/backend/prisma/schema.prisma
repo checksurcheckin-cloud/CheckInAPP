@@ -164,6 +164,7 @@ model Company {
   payCodeMappings PayCodeMapping[]
   workEntries     WorkEntry[]
   payPeriods      PayPeriod[]
+  payrollExports  PayrollExport[]
   subscription Subscription?
 
   @@map("companies")
@@ -601,6 +602,28 @@ model WorkAnomalyAck {
 
   @@unique([companyId, key])
   @@map("work_anomaly_acks")
+}
+
+// Trace de chaque fichier envoyé au secrétariat social (décision #46) :
+// jamais modifié. Le contenu est gardé pour pouvoir le re-télécharger ;
+// l'empreinte prouve ce qui a été envoyé. `isCorrection` = un export existait
+// déjà pour ce mois (période rouverte puis reclôturée).
+model PayrollExport {
+  id           String   @id @default(uuid())
+  companyId    String   @map("company_id")
+  company      Company  @relation(fields: [companyId], references: [id])
+  month        String
+  format       String // checkin-csv-v1
+  fileName     String   @map("file_name")
+  content      String
+  fileHash     String   @map("file_hash")
+  rowCount     Int      @map("row_count")
+  isCorrection Boolean  @default(false) @map("is_correction")
+  createdBy    String   @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, month])
+  @@map("payroll_exports")
 }
 
 // Adresse push Expo d'un téléphone connecté (checkin-mobile, compilé avec

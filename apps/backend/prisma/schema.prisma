@@ -162,6 +162,7 @@ model Company {
   auditLogs AuditLog[]
   absences  Absence[]
   payCodeMappings PayCodeMapping[]
+  workEntries     WorkEntry[]
   subscription Subscription?
 
   @@map("companies")
@@ -264,6 +265,7 @@ model User {
   absences            Absence[]         @relation("UserAbsences")
   absencesRequested   Absence[]         @relation("AbsencesRequested")
   absencesDecided     Absence[]         @relation("AbsencesDecided")
+  workEntries         WorkEntry[]
 
   @@map("users")
 }
@@ -506,6 +508,62 @@ model PayCodeMapping {
 
   @@unique([companyId, code, status])
   @@map("pay_code_mappings")
+}
+
+// Prestation (décision #44) : « X heures (ou jours) sous tel code de paie,
+// tel jour » — la couche entre le pointage brut (TimeEntry, jamais modifié
+// par ce calcul) et l'export vers le secrétariat social. `computed` =
+// dérivée du pointage et des absences (recalculable tant qu'elle est en
+// brouillon), `manual` = ajoutée ou corrigée par un manager. `dismissed` =
+// écartée par un manager (gardée pour que le recalcul ne la recrée pas).
+model WorkEntry {
+  id          String    @id @default(uuid())
+  companyId   String    @map("company_id")
+  company     Company   @relation(fields: [companyId], references: [id])
+  userId      String    @map("user_id")
+  user        User      @relation(fields: [userId], references: [id])
+  // Site des pointages ; celui de l'employé pour une absence (null = aucun).
+  siteId      String?   @map("site_id")
+  date        DateTime
+  // Code de prestation CheckIn (pay-code-catalog.ts).
+  code        String
+  quantity    Float
+  unit        String // hours | days
+  // Motif (PETIT_CHOM, CHOM_TEMP, ABS_NON_REM).
+  reason      String?
+  origin      String // computed | manual
+  status      String    @default("draft") // draft | validated | dismissed
+  // Clé du calcul (employé + jour + code) : retrouve la ligne au recalcul.
+  sourceKey   String?   @map("source_key")
+  // Détail du calcul (minutes travaillées / prévues, heures sup possibles).
+  meta        Json?
+  validatedBy String?   @map("validated_by")
+  validatedAt DateTime? @map("validated_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@unique([companyId, sourceKey])
+  @@index([companyId, date])
+  @@index([userId, date])
+  @@map("work_entries")
+}
+
+// Historique de chaque création, correction, validation ou mise à l'écart
+// d'une prestation (qui, quand, avant/après, motif). Jamais modifié, sans clé
+// étrangère pour survivre à tout.
+model WorkEntryAudit {
+  id          String   @id @default(uuid())
+  companyId   String   @map("company_id")
+  workEntryId String   @map("work_entry_id")
+  action      String // create | update | validate | unvalidate | dismiss
+  before      Json?
+  after       Json?
+  by          String
+  at          DateTime @default(now())
+  comment     String?
+
+  @@index([workEntryId])
+  @@map("work_entry_audits")
 }
 
 // Adresse push Expo d'un téléphone connecté (checkin-mobile, compilé avec

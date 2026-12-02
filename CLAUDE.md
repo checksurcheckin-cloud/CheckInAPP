@@ -1245,14 +1245,55 @@ Cible : PME de 20-100 employés par site.
       document traité comme une donnée. Le document n'est ni stocké ni
       journalisé (nom, taille, nombre de propositions — `pay_codes_ai_import`).
       RGPD : Anthropic = sous-traitant à déclarer. Sans clé : saisie manuelle.
-    - **Pas encore fait (spec)** : prestations calculées et validées
-      (`work_entry` + audit, draft → validated), périodes de paie et clôture
+    - **Pas encore fait (spec)** : périodes de paie et clôture
       (`pay_period`, réouverture tracée), anomalies bloquant la clôture,
       export CSV générique (une ligne par salarié, jour et code, refusé si un
       code utilisé n'a pas de correspondance) et sa trace (`payroll_export`,
       hash). Écart à traiter : la spec veut un pointage brut jamais modifié,
       or `TimeEntry` est aujourd'hui modifiable par un manager (`isEdited`,
       `editReason`) — les corrections devraient passer dans une couche à part.
+
+44. **Prestations : la couche entre le pointage brut et la paie — calculée,
+    corrigée (motif obligatoire), validée, jamais en modifiant le pointage.**
+    `WorkEntry` (`src/work-entries`) = « X heures (ou jours) sous un code de
+    prestation (décision #43), tel jour, pour tel employé » ;
+    `WorkEntryAudit` garde chaque création, correction, validation,
+    dévalidation, mise à l'écart ou retrait (avant / après, qui, quand,
+    motif), sans clé étrangère.
+    - **Calcul** (`POST /work-entries/recompute`, bouton « Calculer depuis
+      le pointage » ; `work-compute.ts`, fonctions pures) : arrivée → départ
+      par employé et par site, pauses déduites, rattaché au jour local de
+      l'arrivée ; `PREST_NORM` + suppléments `SUPP_NUIT` (20 h – 6 h),
+      `SUPP_SAM`, `SUPP_DIM`, `SUPP_FERIE` (10 jours fériés légaux belges,
+      Pâques calculée) qui s'ajoutent sans remplacer. Absences acceptées
+      (décision #42) → leur code, 1 jour par jour ouvrable (lun.–ven.) ou par
+      jour avec un shift prévu ; formation → `PREST_FORM` en heures prévues.
+      Une arrivée sans départ depuis plus de 16 h ne produit rien : c'est
+      une anomalie. Le recalcul ne touche qu'aux lignes **calculées en
+      brouillon** (clé `employé:jour:code`) : une ligne validée, corrigée à
+      la main (devient `manual`) ou écartée (`dismissed`, gardée pour ne pas
+      être recréée) reste telle quelle ; une ligne calculée qui ne
+      correspond plus à rien est retirée. Le décalage horaire est celui de
+      l'arrivée (faux d'une heure si l'heure change pendant la session).
+    - **Heures sup : jamais déduites** (choix produit, spec). Au-delà de
+      15 min de plus que le prévu, la ligne `PREST_NORM` est signalée ; le
+      manager choisit « Reconnaître des heures sup » : `HS`, `HS_VOL` ou
+      `HS_HORECA` (CP 302), les heures choisies sortent de `PREST_NORM`.
+    - **Anomalies** (`GET /work-entries/anomalies`, calculées à la volée,
+      non stockées) : départ non pointé, shift prévu (publié, terminé) sans
+      pointage ni absence, pointage sans shift prévu, heures sup possibles.
+    - **Validation** : brouillon → validé (`/validate`, par lot ou par
+      employé) ; une ligne validée se dévalide avec motif avant d'être
+      corrigée. Création, correction, mise à l'écart et dévalidation exigent
+      un motif (DTO).
+    - Page **Prestations** (`/prestations`, admin + manager) : par mois et
+      par magasin, anomalies en tête, lignes par employé. Périmètre manager
+      limité (décision #36) : lecture sur ses magasins, écritures vérifiées
+      sur l'employé (`ensureUser`). `GET /work-entries/codes` donne le
+      catalogue aux managers (la page Codes de paie est admin). Temps réel :
+      `work-entries:changed` ; les pointages et absences rechargent aussi
+      les anomalies.
+    - Pas encore : clôture de période (verrou serveur), export.
 
 ## Stack
 

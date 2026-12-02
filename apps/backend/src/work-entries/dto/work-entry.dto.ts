@@ -1,0 +1,113 @@
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export class WorkEntryRangeDto {
+  @Matches(DATE)
+  from: string;
+
+  @Matches(DATE)
+  to: string;
+
+  // Absent = tous les magasins du périmètre.
+  @IsOptional()
+  @IsUUID()
+  siteId?: string;
+}
+
+export class ListWorkEntriesDto extends WorkEntryRangeDto {
+  @IsOptional()
+  @IsUUID()
+  userId?: string;
+}
+
+// Toute correction manuelle porte un motif (spec : qui, quand, pourquoi).
+export class CreateWorkEntryDto {
+  @IsUUID()
+  userId: string;
+
+  @IsOptional()
+  @IsUUID()
+  siteId?: string;
+
+  @Matches(DATE)
+  date: string;
+
+  @IsString()
+  @MaxLength(40)
+  code: string;
+
+  @IsNumber()
+  @Min(0.01)
+  @Max(24)
+  quantity: number;
+
+  @IsIn(['hours', 'days'])
+  unit: 'hours' | 'days';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  comment: string;
+}
+
+export class UpdateWorkEntryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  code?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0.01)
+  @Max(24)
+  quantity?: number;
+
+  @IsOptional()
+  @IsIn(['hours', 'days'])
+  unit?: 'hours' | 'days';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  reason?: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  comment: string;
+}
+
+export class CommentDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  comment: string;
+}
+
+export class ValidateWorkEntriesDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(2000)
+  @IsUUID('all', { each: true })
+  ids: string[];
+}

@@ -26,6 +26,7 @@ export const queryKeys = {
   dashboard: ['dashboard'] as const,
   absences: ['absences'] as const,
   payCodes: ['pay-codes'] as const,
+  workEntries: ['work-entries'] as const,
   absencesList: (params: Record<string, string | undefined>) => ['absences', 'list', params] as const,
   absenceShifts: (id: string) => ['absences', 'shifts', id] as const,
   dashboardForSite: (siteId: string) => ['dashboard', siteId] as const,
@@ -184,10 +185,11 @@ export function useCompany() {
 // le périmètre.
 const INVALIDATIONS: Record<string, QueryKey[]> = {
   'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard, queryKeys.absences],
-  'absences:changed': [queryKeys.absences, queryKeys.dashboard],
+  'absences:changed': [queryKeys.absences, queryKeys.dashboard, queryKeys.workEntries],
   'pay-codes:changed': [queryKeys.payCodes],
+  'work-entries:changed': [queryKeys.workEntries],
   'availabilities:changed': [queryKeys.availabilities, queryKeys.dashboard],
-  'time-entries:changed': [queryKeys.presence, queryKeys.dashboard],
+  'time-entries:changed': [queryKeys.presence, queryKeys.dashboard, queryKeys.workEntries],
   'settings:changed': [queryKeys.company, queryKeys.compliance, queryKeys.dashboard],
   'sites:changed': [queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard],
   'staffing-needs:changed': [queryKeys.staffingNeeds, queryKeys.dashboard],

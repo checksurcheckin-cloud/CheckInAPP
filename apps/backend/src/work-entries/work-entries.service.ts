@@ -1,0 +1,580 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, WorkEntry } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { AuthenticatedUser } from '../auth/current-user.decorator';
+import { SiteScopeService } from '../site-scope/site-scope.service';
+import { addDaysToDate, localDate, weekdayOfDate, zonedMidnight } from '../dashboard/dashboard-time';
+import { PAY_CODE_CATALOG } from '../pay-codes/pay-code-catalog';
+import { ClockEvent, MAX_SESSION_HOURS, buildSessions, sessionMinutes, toHours } from './work-compute';
+import { CreateWorkEntryDto, UpdateWorkEntryDto, WorkEntryRangeDto } from './dto/work-entry.dto';
+
+const HOUR = 3_600_000;
+const MAX_RANGE_DAYS = 62;
+// Au-delà de cet écart avec le planning, des heures sup sont possibles :
+// signalées, jamais déduites (décision #44 — le manager choisit le code).
+export const OVERTIME_THRESHOLD_MINUTES = 15;
+
+const CATALOG = new Map(PAY_CODE_CATALOG.map((c) => [c.code, c]));
+// Absence acceptée (décision #42) -> code de prestation.
+const ABSENCE_CODE = new Map(PAY_CODE_CATALOG.filter((c) => c.absenceType).map((c) => [c.absenceType!, c.code]));
+
+type SiteInfo = { id: string; name: string; timezone: string };
+
+interface Desired {
+  key: string;
+  userId: string;
+  siteId: string | null;
+  date: string;
+  code: string;
+  quantity: number;
+  unit: 'hours' | 'days';
+  meta: Prisma.InputJsonValue;
+}
+
+export type AnomalyKind = 'missing_clock_out' | 'shift_without_clock_in' | 'clock_in_without_shift' | 'overtime_possible';
+
+export interface Anomaly {
+  kind: AnomalyKind;
+  userId: string;
+  name: string;
+  siteId: string;
+  siteName: string;
+  date: string;
+  detail: string;
+  // Pour aller à la ligne concernée.
+  shiftId?: string;
+  workedMinutes?: number;
+  plannedMinutes?: number;
+}
+
+const USER_SELECT = { select: { id: true, firstName: true, lastName: true, siteId: true, contractType: true, payrollStatus: true } } as const;
+
+// Prestations (décision #44) : du pointage brut aux heures par code de paie,
+// corrigées et validées par le manager. Le pointage brut n'est jamais modifié
+// ici ; chaque correction est tracée dans WorkEntryAudit.
+@Injectable()
+export class WorkEntriesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeGateway,
+    private readonly siteScope: SiteScopeService,
+  ) {}
+
+  async list(user: AuthenticatedUser, query: WorkEntryRangeDto & { userId?: string }) {
+    const { from, to } = this.range(query.from, query.to);
+    const sites = await this.sites(user, query.siteId);
+    const siteIds = sites.map((s) => s.id);
+    return this.prisma.workEntry.findMany({
+      where: {
+        companyId: user.companyId,
+        date: { gte: dayUtc(from), lte: dayUtc(to) },
+        ...(query.userId ? { userId: query.userId } : {}),
+        OR: [{ siteId: { in: siteIds } }, { siteId: null, user: { OR: [{ siteId: null }, { siteId: { in: siteIds } }] } }],
+      },
+      include: { user: USER_SELECT },
+      orderBy: [{ date: 'asc' }, { code: 'asc' }],
+    });
+  }
+
+  async anomalies(user: AuthenticatedUser, query: WorkEntryRangeDto): Promise<Anomaly[]> {
+    const { from, to } = this.range(query.from, query.to);
+    const sites = await this.sites(user, query.siteId);
+    return (await this.analyze(user.companyId, sites, from, to)).anomalies;
+  }
+
+  // (Re)calcule les prestations de la période depuis le pointage et les
+  // absences acceptées. Ne touche qu'aux lignes calculées encore en
+  // brouillon : une ligne validée, corrigée à la main ou écartée reste telle
+  // quelle.
+  async recompute(user: AuthenticatedUser, query: WorkEntryRangeDto) {
+    const { from, to } = this.range(query.from, query.to);
+    const sites = await this.sites(user, query.siteId);
+    const siteIds = sites.map((s) => s.id);
+    const { desired, scopeUserIds } = await this.analyze(user.companyId, sites, from, to);
+
+    const existing = await this.prisma.workEntry.findMany({
+      where: {
+        companyId: user.companyId,
+        date: { gte: dayUtc(from), lte: dayUtc(to) },
+        OR: [{ siteId: { in: siteIds } }, { siteId: null, userId: { in: [...scopeUserIds] } }],
+      },
+    });
+    // Toutes les lignes portant une clé de calcul, même hors périmètre de
+    // site (une ligne corrigée à la main garde sa clé et n'est pas recréée).
+    const byKey = new Map(
+      (
+        await this.prisma.workEntry.findMany({
+          where: { companyId: user.companyId, sourceKey: { in: desired.map((d) => d.key) } },
+        })
+      ).map((e) => [e.sourceKey!, e]),
+    );
+
+    let created = 0;
+    let updated = 0;
+    let removed = 0;
+    for (const d of desired) {
+      const current = byKey.get(d.key);
+      if (!current) {
+        const entry = await this.prisma.workEntry.create({
+          data: {
+            companyId: user.companyId,
+            userId: d.userId,
+            siteId: d.siteId,
+            date: dayUtc(d.date),
+            code: d.code,
+            quantity: d.quantity,
+            unit: d.unit,
+            origin: 'computed',
+            status: 'draft',
+            sourceKey: d.key,
+            meta: d.meta,
+          },
+        });
+        await this.audit(user, entry.id, 'create', null, snapshot(entry), 'Calcul depuis le pointage');
+        created++;
+      } else if (current.origin === 'computed' && current.status === 'draft') {
+        if (current.quantity !== d.quantity || JSON.stringify(current.meta) !== JSON.stringify(d.meta)) {
+          const entry = await this.prisma.workEntry.update({
+            where: { id: current.id },
+            data: { quantity: d.quantity, meta: d.meta, siteId: d.siteId },
+          });
+          await this.audit(user, entry.id, 'update', snapshot(current), snapshot(entry), 'Recalcul depuis le pointage');
+          updated++;
+        }
+      }
+    }
+    // Lignes calculées en brouillon qui ne correspondent plus à rien
+    // (pointage corrigé, absence annulée) : retirées.
+    const wanted = new Set(desired.map((d) => d.key));
+    for (const e of existing) {
+      if (e.origin !== 'computed' || e.status !== 'draft' || (e.sourceKey && wanted.has(e.sourceKey))) continue;
+      await this.prisma.workEntry.delete({ where: { id: e.id } });
+      await this.audit(user, e.id, 'delete', snapshot(e), null, 'Recalcul : plus de pointage ni d’absence correspondants');
+      removed++;
+    }
+    if (created + updated + removed > 0) this.changed(user.companyId);
+    return { created, updated, removed };
+  }
+
+  async create(user: AuthenticatedUser, dto: CreateWorkEntryDto) {
+    const definition = this.definition(dto.code, dto.unit, dto.reason);
+    const employee = await this.prisma.user.findFirst({
+      where: { id: dto.userId, companyId: user.companyId },
+      select: { id: true, siteId: true },
+    });
+    if (!employee) throw new NotFoundException('Utilisateur introuvable');
+    const entry = await this.prisma.workEntry.create({
+      data: {
+        companyId: user.companyId,
+        userId: employee.id,
+        siteId: dto.siteId ?? employee.siteId,
+        date: dayUtc(dto.date),
+        code: definition.code,
+        quantity: dto.quantity,
+        unit: dto.unit,
+        reason: dto.reason?.trim() || null,
+        origin: 'manual',
+        status: 'draft',
+      },
+    });
+    await this.audit(user, entry.id, 'create', null, snapshot(entry), dto.comment);
+    this.changed(user.companyId);
+    return entry;
+  }
+
+  // Correction d'une ligne en brouillon : elle devient « manuelle » et le
+  // recalcul ne l'écrase plus. Motif obligatoire (DTO).
+  async update(user: AuthenticatedUser, id: string, dto: UpdateWorkEntryDto) {
+    const current = await this.findOwned(user.companyId, id);
+    if (current.status !== 'draft') {
+      throw new BadRequestException('Seule une prestation en brouillon se corrige (dévalidez-la d’abord)');
+    }
+    const code = dto.code ?? current.code;
+    const unit = (dto.unit ?? current.unit) as 'hours' | 'days';
+    const reason = dto.reason !== undefined ? dto.reason : current.reason;
+    this.definition(code, unit, reason ?? undefined);
+    const entry = await this.prisma.workEntry.update({
+      where: { id },
+      data: {
+        code,
+        unit,
+        quantity: dto.quantity ?? current.quantity,
+        reason: reason?.trim() || null,
+        origin: 'manual',
+      },
+    });
+    await this.audit(user, id, 'update', snapshot(current), snapshot(entry), dto.comment);
+    this.changed(user.companyId);
+    return entry;
+  }
+
+  // Écartée (pointage erroné, doublon…) : gardée en « dismissed » pour que le
+  // recalcul ne la recrée pas, et pour l'historique.
+  async dismiss(user: AuthenticatedUser, id: string, comment: string) {
+    const current = await this.findOwned(user.companyId, id);
+    if (current.status !== 'draft') throw new BadRequestException('Seule une prestation en brouillon peut être écartée');
+    const entry = await this.prisma.workEntry.update({ where: { id }, data: { status: 'dismissed' } });
+    await this.audit(user, id, 'dismiss', snapshot(current), snapshot(entry), comment);
+    this.changed(user.companyId);
+    return entry;
+  }
+
+  async validate(user: AuthenticatedUser, ids: string[]) {
+    const entries = await this.prisma.workEntry.findMany({
+      where: { id: { in: ids }, companyId: user.companyId, status: 'draft' },
+    });
+    const now = new Date();
+    for (const e of entries) {
+      const entry = await this.prisma.workEntry.update({
+        where: { id: e.id },
+        data: { status: 'validated', validatedBy: user.userId, validatedAt: now },
+      });
+      await this.audit(user, e.id, 'validate', snapshot(e), snapshot(entry), null);
+    }
+    if (entries.length > 0) this.changed(user.companyId);
+    return { validated: entries.length };
+  }
+
+  async unvalidate(user: AuthenticatedUser, id: string, comment: string) {
+    const current = await this.findOwned(user.companyId, id);
+    if (current.status !== 'validated') throw new BadRequestException("Cette prestation n'est pas validée");
+    const entry = await this.prisma.workEntry.update({
+      where: { id },
+      data: { status: 'draft', validatedBy: null, validatedAt: null },
+    });
+    await this.audit(user, id, 'unvalidate', snapshot(current), snapshot(entry), comment);
+    this.changed(user.companyId);
+    return entry;
+  }
+
+  async history(companyId: string, id: string) {
+    await this.findOwned(companyId, id);
+    return this.prisma.workEntryAudit.findMany({ where: { companyId, workEntryId: id }, orderBy: { at: 'asc' } });
+  }
+
+  // Employés concernés par une écriture (contrôleur -> SiteScopeService).
+  async ownerOf(companyId: string, id: string) {
+    return (await this.findOwned(companyId, id)).userId;
+  }
+
+  async ownersOf(companyId: string, ids: string[]) {
+    const rows = await this.prisma.workEntry.findMany({
+      where: { id: { in: ids }, companyId },
+      select: { userId: true },
+      distinct: ['userId'],
+    });
+    return rows.map((r) => r.userId);
+  }
+
+  // ---- Calcul -------------------------------------------------------------
+
+  private async analyze(companyId: string, sites: SiteInfo[], from: string, to: string) {
+    const siteIds = sites.map((s) => s.id);
+    const siteById = new Map(sites.map((s) => [s.id, s]));
+    const tzOf = (siteId: string) => siteById.get(siteId)?.timezone ?? 'Europe/Brussels';
+    const refTz = sites[0]?.timezone ?? 'Europe/Brussels';
+    const start = zonedMidnight(from, refTz);
+    const end = zonedMidnight(addDaysToDate(to, 1), refTz);
+    const now = new Date();
+
+    const [events, shifts, users] = await Promise.all([
+      this.prisma.timeEntry.findMany({
+        where: {
+          siteId: { in: siteIds },
+          timestamp: { gte: new Date(start.getTime() - 2 * HOUR), lt: new Date(end.getTime() + MAX_SESSION_HOURS * HOUR) },
+        },
+        select: { id: true, userId: true, siteId: true, type: true, timestamp: true },
+        orderBy: { timestamp: 'asc' },
+      }),
+      this.prisma.shift.findMany({
+        where: {
+          siteId: { in: siteIds },
+          status: 'published',
+          startsAt: { gte: new Date(start.getTime() - 24 * HOUR), lt: new Date(end.getTime() + 24 * HOUR) },
+        },
+        select: {
+          id: true,
+          siteId: true,
+          startsAt: true,
+          endsAt: true,
+          assignments: { where: { status: { not: 'cancelled' } }, select: { userId: true } },
+        },
+      }),
+      this.prisma.user.findMany({
+        where: { companyId },
+        select: { id: true, firstName: true, lastName: true, siteId: true },
+      }),
+    ]);
+    const nameOf = new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`]));
+    const inRange = (date: string) => date >= from && date <= to;
+
+    // Prévu : minutes planifiées par employé et par jour local.
+    const planned = new Map<string, { minutes: number; siteId: string; shiftIds: string[] }>();
+    const shiftDays: { shiftId: string; userId: string; siteId: string; date: string; endsAt: Date }[] = [];
+    for (const s of shifts) {
+      const date = localDate(s.startsAt, tzOf(s.siteId));
+      if (!inRange(date)) continue;
+      for (const a of s.assignments) {
+        const k = `${a.userId}|${date}`;
+        const p = planned.get(k) ?? { minutes: 0, siteId: s.siteId, shiftIds: [] };
+        p.minutes += Math.round((s.endsAt.getTime() - s.startsAt.getTime()) / 60_000);
+        p.shiftIds.push(s.id);
+        planned.set(k, p);
+        shiftDays.push({ shiftId: s.id, userId: a.userId, siteId: s.siteId, date, endsAt: s.endsAt });
+      }
+    }
+
+    // Réel : sessions par employé et par site, agrégées par jour.
+    type Day = { siteId: string; worked: number; night: number; sunday: number; saturday: number; holiday: number };
+    const days = new Map<string, Day>();
+    const anomalies: Anomaly[] = [];
+    const grouped = new Map<string, ClockEvent[]>();
+    for (const e of events) {
+      const k = `${e.userId}|${e.siteId}`;
+      grouped.set(k, [...(grouped.get(k) ?? []), e as ClockEvent]);
+    }
+    for (const [k, list] of grouped) {
+      const [userId, siteId] = k.split('|');
+      const { sessions, missingClockOuts } = buildSessions(list, now);
+      for (const m of missingClockOuts) {
+        const date = localDate(m.at, tzOf(siteId));
+        if (!inRange(date)) continue;
+        anomalies.push({
+          kind: 'missing_clock_out',
+          userId,
+          name: nameOf.get(userId) ?? 'Employé',
+          siteId,
+          siteName: siteById.get(siteId)?.name ?? '',
+          date,
+          detail: `Arrivée à ${timeLabel(m.at, tzOf(siteId))} sans départ pointé : aucune prestation calculée.`,
+        });
+      }
+      for (const session of sessions) {
+        const m = sessionMinutes(session, tzOf(siteId));
+        if (!inRange(m.date)) continue;
+        const dk = `${userId}|${m.date}`;
+        const d = days.get(dk) ?? { siteId, worked: 0, night: 0, sunday: 0, saturday: 0, holiday: 0 };
+        d.worked += m.worked;
+        d.night += m.night;
+        d.sunday += m.sunday;
+        d.saturday += m.saturday;
+        d.holiday += m.holiday;
+        days.set(dk, d);
+      }
+    }
+
+    // Absences acceptées (décision #42) des employés de ces magasins.
+    const scopeUserIds = new Set<string>([
+      ...users.filter((u) => u.siteId === null || siteIds.includes(u.siteId)).map((u) => u.id),
+      ...[...days.keys()].map((k) => k.split('|')[0]),
+    ]);
+    const absences = await this.prisma.absence.findMany({
+      where: {
+        companyId,
+        status: 'approved',
+        userId: { in: [...scopeUserIds] },
+        startDate: { lte: dayUtc(to) },
+        endDate: { gte: dayUtc(from) },
+      },
+      select: { userId: true, type: true, startDate: true, endDate: true, note: true },
+    });
+    const absentOn = new Set<string>();
+
+    const desired: Desired[] = [];
+    const push = (userId: string, siteId: string | null, date: string, code: string, quantity: number, unit: 'hours' | 'days', meta: Prisma.InputJsonValue = {}) => {
+      if (quantity <= 0) return;
+      desired.push({ key: `${userId}:${date}:${code}`, userId, siteId, date, code, quantity, unit, meta });
+    };
+
+    for (const [dk, d] of days) {
+      const [userId, date] = dk.split('|');
+      const plan = planned.get(dk);
+      const plannedMinutes = plan?.minutes ?? 0;
+      const overtime = plannedMinutes > 0 ? d.worked - plannedMinutes : 0;
+      const meta = {
+        workedMinutes: d.worked,
+        plannedMinutes,
+        ...(overtime > OVERTIME_THRESHOLD_MINUTES ? { overtimeMinutes: overtime } : {}),
+        ...(plannedMinutes === 0 ? { noShift: true } : {}),
+      };
+      push(userId, d.siteId, date, 'PREST_NORM', toHours(d.worked), 'hours', meta);
+      push(userId, d.siteId, date, 'SUPP_NUIT', toHours(d.night), 'hours');
+      push(userId, d.siteId, date, 'SUPP_DIM', toHours(d.sunday), 'hours');
+      push(userId, d.siteId, date, 'SUPP_SAM', toHours(d.saturday), 'hours');
+      push(userId, d.siteId, date, 'SUPP_FERIE', toHours(d.holiday), 'hours');
+      const site = siteById.get(d.siteId);
+      if (overtime > OVERTIME_THRESHOLD_MINUTES) {
+        anomalies.push({
+          kind: 'overtime_possible',
+          userId,
+          name: nameOf.get(userId) ?? 'Employé',
+          siteId: d.siteId,
+          siteName: site?.name ?? '',
+          date,
+          detail: `${hm(d.worked)} prestées pour ${hm(plannedMinutes)} prévues : ${hm(overtime)} d'heures sup possibles (à reconnaître ou non).`,
+          workedMinutes: d.worked,
+          plannedMinutes,
+        });
+      }
+      if (plannedMinutes === 0) {
+        anomalies.push({
+          kind: 'clock_in_without_shift',
+          userId,
+          name: nameOf.get(userId) ?? 'Employé',
+          siteId: d.siteId,
+          siteName: site?.name ?? '',
+          date,
+          detail: `${hm(d.worked)} pointées sans shift prévu ce jour-là.`,
+          workedMinutes: d.worked,
+        });
+      }
+    }
+
+    for (const a of absences) {
+      const code = ABSENCE_CODE.get(a.type);
+      const userSite = users.find((u) => u.id === a.userId)?.siteId ?? null;
+      for (let date = maxDate(utcKey(a.startDate), from); date <= minDate(utcKey(a.endDate), to); date = addDaysToDate(date, 1)) {
+        absentOn.add(`${a.userId}|${date}`);
+        if (!code) continue;
+        const plan = planned.get(`${a.userId}|${date}`);
+        const definition = CATALOG.get(code)!;
+        if (definition.unit === 'hours') {
+          // Formation pendant le temps de travail : les heures prévues.
+          if (plan) push(a.userId, plan.siteId, date, code, toHours(plan.minutes), 'hours', { fromAbsence: true });
+          continue;
+        }
+        // Un jour d'absence = un jour ouvrable (lundi-vendredi) ou un jour où
+        // un shift était prévu.
+        if (weekdayOfDate(date) < 5 || plan) {
+          push(a.userId, plan?.siteId ?? userSite, date, code, 1, 'days', { fromAbsence: true });
+        }
+      }
+    }
+
+    // Shift prévu, terminé, sans aucun pointage ni absence.
+    for (const sd of shiftDays) {
+      if (sd.endsAt > now) continue;
+      const k = `${sd.userId}|${sd.date}`;
+      if (days.has(k) || absentOn.has(k)) continue;
+      anomalies.push({
+        kind: 'shift_without_clock_in',
+        userId: sd.userId,
+        name: nameOf.get(sd.userId) ?? 'Employé',
+        siteId: sd.siteId,
+        siteName: siteById.get(sd.siteId)?.name ?? '',
+        date: sd.date,
+        detail: 'Shift prévu sans aucun pointage ni absence encodée.',
+        shiftId: sd.shiftId,
+      });
+    }
+
+    anomalies.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+    return { desired, anomalies, scopeUserIds };
+  }
+
+  // ---- Utilitaires ---------------------------------------------------------
+
+  private async sites(user: AuthenticatedUser, siteId?: string): Promise<SiteInfo[]> {
+    const scope = await this.siteScope.managedSiteIds(user);
+    const sites = await this.prisma.site.findMany({
+      where: { companyId: user.companyId, ...(scope ? { id: { in: scope } } : {}) },
+      select: { id: true, name: true, timezone: true },
+      orderBy: { name: 'asc' },
+    });
+    const all = sites.map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));
+    if (!siteId) return all;
+    const site = all.find((s) => s.id === siteId);
+    if (!site) {
+      const exists = await this.prisma.site.findFirst({ where: { id: siteId, companyId: user.companyId } });
+      if (!exists) throw new NotFoundException('Site introuvable');
+      await this.siteScope.ensureSite(user, siteId);
+    }
+    return site ? [site] : [];
+  }
+
+  private range(from: string, to: string) {
+    const today = localDate(new Date(), 'Europe/Brussels');
+    const end = to > today ? today : to;
+    if (end < from) throw new BadRequestException('Période invalide');
+    const days = Math.round((Date.parse(end) - Date.parse(from)) / 86_400_000) + 1;
+    if (days > MAX_RANGE_DAYS) throw new BadRequestException(`Période trop longue (${MAX_RANGE_DAYS} jours maximum)`);
+    return { from, to: end };
+  }
+
+  private definition(code: string, unit: 'hours' | 'days', reason?: string) {
+    const definition = CATALOG.get(code);
+    if (!definition) throw new BadRequestException(`Code de prestation inconnu : ${code}`);
+    if ((definition.unit === 'hours' && unit !== 'hours') || (definition.unit === 'days' && unit !== 'days')) {
+      throw new BadRequestException(`Unité incompatible avec ${code}`);
+    }
+    if (definition.requiresReason && !reason?.trim()) {
+      throw new BadRequestException(`Le motif est obligatoire pour ${code}`);
+    }
+    return definition;
+  }
+
+  private async findOwned(companyId: string, id: string) {
+    const entry = await this.prisma.workEntry.findFirst({ where: { id, companyId } });
+    if (!entry) throw new NotFoundException('Prestation introuvable');
+    return entry;
+  }
+
+  private async audit(
+    user: AuthenticatedUser,
+    workEntryId: string,
+    action: string,
+    before: Prisma.InputJsonValue | null,
+    after: Prisma.InputJsonValue | null,
+    comment: string | null | undefined,
+  ) {
+    await this.prisma.workEntryAudit.create({
+      data: {
+        companyId: user.companyId,
+        workEntryId,
+        action,
+        before: before ?? Prisma.JsonNull,
+        after: after ?? Prisma.JsonNull,
+        by: user.userId,
+        comment: comment?.trim() || null,
+      },
+    });
+  }
+
+  private changed(companyId: string) {
+    this.realtime.emitToCompany(companyId, 'work-entries:changed');
+  }
+}
+
+function dayUtc(date: string) {
+  return new Date(`${date}T00:00:00Z`);
+}
+
+function utcKey(date: Date) {
+  return date.toISOString().slice(0, 10);
+}
+
+const maxDate = (a: string, b: string) => (a > b ? a : b);
+const minDate = (a: string, b: string) => (a < b ? a : b);
+
+function hm(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
+}
+
+function timeLabel(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat('fr-BE', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+}
+
+function snapshot(e: WorkEntry): Prisma.InputJsonValue {
+  return {
+    code: e.code,
+    quantity: e.quantity,
+    unit: e.unit,
+    reason: e.reason,
+    status: e.status,
+    origin: e.origin,
+    date: utcKey(e.date),
+  };
+}

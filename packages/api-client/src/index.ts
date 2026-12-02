@@ -29,6 +29,12 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  WorkEntry,
+  WorkEntryAnomaly,
+  WorkEntryAudit,
+  CreateWorkEntryPayload,
+  UpdateWorkEntryPayload,
+  PayCodeDefinition,
   PayrollStatus,
   PayCodesSettings,
   PayCodeSuggestionResult,
@@ -358,6 +364,48 @@ export class ApiClient {
     },
   ) {
     return this.request<User>('PATCH', `/users/${userId}/contract`, payload);
+  }
+
+  // ---- Prestations (admin/manager, décision #44) ----
+  getWorkEntryCodes() {
+    return this.request<PayCodeDefinition[]>('GET', '/work-entries/codes');
+  }
+
+  getWorkEntries(params: { from: string; to: string; siteId?: string; userId?: string }) {
+    return this.request<WorkEntry[]>('GET', `/work-entries${toQueryString(params)}`);
+  }
+
+  getWorkEntryAnomalies(params: { from: string; to: string; siteId?: string }) {
+    return this.request<WorkEntryAnomaly[]>('GET', `/work-entries/anomalies${toQueryString(params)}`);
+  }
+
+  // Recalcule les brouillons depuis le pointage et les absences.
+  recomputeWorkEntries(range: { from: string; to: string; siteId?: string }) {
+    return this.request<{ created: number; updated: number; removed: number }>('POST', '/work-entries/recompute', range);
+  }
+
+  createWorkEntry(payload: CreateWorkEntryPayload) {
+    return this.request<WorkEntry>('POST', '/work-entries', payload);
+  }
+
+  updateWorkEntry(id: string, payload: UpdateWorkEntryPayload) {
+    return this.request<WorkEntry>('PATCH', `/work-entries/${id}`, payload);
+  }
+
+  dismissWorkEntry(id: string, comment: string) {
+    return this.request<WorkEntry>('POST', `/work-entries/${id}/dismiss`, { comment });
+  }
+
+  validateWorkEntries(ids: string[]) {
+    return this.request<{ validated: number }>('POST', '/work-entries/validate', { ids });
+  }
+
+  unvalidateWorkEntry(id: string, comment: string) {
+    return this.request<WorkEntry>('POST', `/work-entries/${id}/unvalidate`, { comment });
+  }
+
+  getWorkEntryHistory(id: string) {
+    return this.request<WorkEntryAudit[]>('GET', `/work-entries/${id}/history`);
   }
 
   // ---- Codes de paie (admin, décision #43) ----

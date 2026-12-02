@@ -183,6 +183,84 @@ export interface PayCodeSuggestionResult {
   unusedExternalCodes: { code: string; label: string | null }[];
 }
 
+// Prestations (décision #44) : heures (ou jours) par code de paie et par
+// jour, calculées depuis le pointage, corrigées et validées par le manager.
+export type WorkEntryStatus = 'draft' | 'validated' | 'dismissed';
+
+export interface WorkEntry {
+  id: string;
+  userId: string;
+  siteId: string | null;
+  date: string; // ISO, minuit UTC de la date locale
+  code: string;
+  quantity: number;
+  unit: 'hours' | 'days';
+  reason: string | null;
+  origin: 'computed' | 'manual';
+  status: WorkEntryStatus;
+  sourceKey: string | null;
+  meta: { workedMinutes?: number; plannedMinutes?: number; overtimeMinutes?: number; noShift?: boolean; fromAbsence?: boolean } | null;
+  validatedBy: string | null;
+  validatedAt: string | null;
+  user?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    siteId: string | null;
+    contractType: ContractType | null;
+    payrollStatus: PayrollStatus | null;
+  };
+}
+
+export type WorkEntryAnomalyKind =
+  | 'missing_clock_out'
+  | 'shift_without_clock_in'
+  | 'clock_in_without_shift'
+  | 'overtime_possible';
+
+export interface WorkEntryAnomaly {
+  kind: WorkEntryAnomalyKind;
+  userId: string;
+  name: string;
+  siteId: string;
+  siteName: string;
+  date: string;
+  detail: string;
+  shiftId?: string;
+  workedMinutes?: number;
+  plannedMinutes?: number;
+}
+
+export interface WorkEntryAudit {
+  id: string;
+  workEntryId: string;
+  action: 'create' | 'update' | 'validate' | 'unvalidate' | 'dismiss' | 'delete';
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  by: string;
+  at: string;
+  comment: string | null;
+}
+
+export interface CreateWorkEntryPayload {
+  userId: string;
+  siteId?: string;
+  date: string;
+  code: string;
+  quantity: number;
+  unit: 'hours' | 'days';
+  reason?: string;
+  comment: string;
+}
+
+export interface UpdateWorkEntryPayload {
+  code?: string;
+  quantity?: number;
+  unit?: 'hours' | 'days';
+  reason?: string;
+  comment: string;
+}
+
 // Tableau de bord d'accueil de web-manager (GET /dashboard).
 export interface DashboardPerson {
   userId: string;

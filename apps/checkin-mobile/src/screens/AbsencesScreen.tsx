@@ -21,6 +21,7 @@ import { queryKeys, useManualRefresh, useMyAbsences, useRefreshOnFocus } from '.
 import { useQueryClient } from '@tanstack/react-query';
 import { withPressedFeedback } from '../lib/pressedStyle';
 import { fonts } from '../theme';
+import { BeachIcon } from '../components/BeachIcon';
 
 // Ce qu'un employé peut demander lui-même : la maladie et l'accident de
 // travail sont encodés par le manager (décision #42).
@@ -190,7 +191,7 @@ export function AbsencesScreen() {
         {!formOpen ? (
           <Pressable onPress={() => setFormOpen(true)} style={withPressedFeedback(styles.hero)}>
             <View style={styles.heroIcon}>
-              <Ionicons name="airplane" size={20} color={colors.surface} />
+              <BeachIcon size={22} color={colors.surface} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.heroTitle}>Demander un congé</Text>

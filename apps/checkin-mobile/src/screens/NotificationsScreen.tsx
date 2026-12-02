@@ -8,12 +8,14 @@ import { fonts } from '../theme';
 import { useNotifications } from '../services/Notifications';
 import { withPressedFeedback } from '../lib/pressedStyle';
 import { openNotificationTarget } from '../lib/notificationTargets';
+import { BeachIcon } from '../components/BeachIcon';
 
 // Une couleur par type, reprise des codes de l'app : bleu = planning, vert =
 // réussite, turquoise = marché (pastille « Libre » du marché).
 const TYPE_STYLES: Record<
   NotificationType,
-  { label: string; icon: keyof typeof Ionicons.glyphMap; color: string; tint: string; cta: string }
+  // 'beach' : parasol maison (BeachIcon), absent d'Ionicons.
+  { label: string; icon: keyof typeof Ionicons.glyphMap | 'beach'; color: string; tint: string; cta: string }
 > = {
   shift_assigned: {
     label: 'Planning',
@@ -38,7 +40,7 @@ const TYPE_STYLES: Record<
   },
   absence_approved: {
     label: 'Congé',
-    icon: 'airplane',
+    icon: 'beach',
     color: colors.success,
     tint: colors.successTint,
     cta: 'Voir mes congés',
@@ -146,7 +148,11 @@ export function NotificationsScreen() {
         {unread ? <View style={[styles.accentBar, { backgroundColor: type.color }]} /> : null}
         <View style={styles.cardTop}>
           <View style={[styles.typeIcon, { backgroundColor: unread ? type.color : type.tint }]}>
-            <Ionicons name={type.icon} size={18} color={unread ? colors.surface : type.color} />
+            {type.icon === 'beach' ? (
+              <BeachIcon size={18} color={unread ? colors.surface : type.color} />
+            ) : (
+              <Ionicons name={type.icon} size={18} color={unread ? colors.surface : type.color} />
+            )}
           </View>
           <View style={styles.cardHeading}>
             <View style={styles.cardMetaRow}>

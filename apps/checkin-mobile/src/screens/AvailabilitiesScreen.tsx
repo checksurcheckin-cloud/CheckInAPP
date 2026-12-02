@@ -12,6 +12,7 @@ const NO_AVAILABILITIES: Availability[] = [];
 const REFRESHED_KEYS = [queryKeys.myAvailabilities];
 import { ConfirmationBanner } from '../components/ConfirmationBanner';
 import { fonts } from '../theme';
+import { BeachIcon } from '../components/BeachIcon';
 import { useNavigation } from '@react-navigation/native';
 import { withPressedFeedback } from '../lib/pressedStyle';
 import { NotificationBell } from '../components/NotificationBell';
@@ -422,7 +423,7 @@ export function AvailabilitiesScreen() {
         style={withPressedFeedback(styles.leaveLink)}
         accessibilityRole="button"
       >
-        <Ionicons name="airplane-outline" size={18} color={colors.primary} />
+        <BeachIcon size={20} color={colors.primary} />
         <Text style={styles.leaveLinkText}>Mes congés</Text>
         <Text style={styles.leaveLinkHint}>Demander, suivre</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />

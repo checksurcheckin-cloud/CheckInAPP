@@ -163,6 +163,7 @@ model Company {
   absences  Absence[]
   payCodeMappings PayCodeMapping[]
   workEntries     WorkEntry[]
+  payPeriods      PayPeriod[]
   subscription Subscription?
 
   @@map("companies")
@@ -564,6 +565,42 @@ model WorkEntryAudit {
 
   @@index([workEntryId])
   @@map("work_entry_audits")
+}
+
+// Période de paie (décision #45) : un mois civil par entreprise. C'est la
+// période qui porte le verrou : clôturée, plus aucune prestation de ce mois
+// ne bouge (refus serveur) sans réouverture par un admin, motif obligatoire.
+// Aucune ligne = mois ouvert.
+model PayPeriod {
+  id           String    @id @default(uuid())
+  companyId    String    @map("company_id")
+  company      Company   @relation(fields: [companyId], references: [id])
+  month        String // "2026-11"
+  status       String    @default("open") // open | in_review | closed | reopened
+  closedBy     String?   @map("closed_by")
+  closedAt     DateTime? @map("closed_at")
+  reopenedBy   String?   @map("reopened_by")
+  reopenedAt   DateTime? @map("reopened_at")
+  reopenReason String?   @map("reopen_reason")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@unique([companyId, month])
+  @@map("pay_periods")
+}
+
+// Anomalie de prestation marquée « traitée » par un manager, avec motif
+// (ex. pointage sans shift légitime, heures sup non reconnues) : elle ne
+// bloque plus la clôture. Clé = type:employé:jour.
+model WorkAnomalyAck {
+  id        String   @id @default(uuid())
+  companyId String   @map("company_id")
+  key       String
+  comment   String
+  by        String
+  at        DateTime @default(now())
+
+  @@unique([companyId, key])
+  @@map("work_anomaly_acks")
 }
 
 // Adresse push Expo d'un téléphone connecté (checkin-mobile, compilé avec

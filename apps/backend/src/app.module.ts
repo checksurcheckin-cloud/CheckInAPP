@@ -19,6 +19,7 @@ import { DashboardModule } from './dashboard/dashboard.module';
 import { AbsencesModule } from './absences/absences.module';
 import { PayCodesModule } from './pay-codes/pay-codes.module';
 import { WorkEntriesModule } from './work-entries/work-entries.module';
+import { PayPeriodsModule } from './pay-periods/pay-periods.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import { WorkEntriesModule } from './work-entries/work-entries.module';
     AbsencesModule,
     PayCodesModule,
     WorkEntriesModule,
+    PayPeriodsModule,
   ],
 })
 export class AppModule {}

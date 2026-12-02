@@ -1245,9 +1245,7 @@ Cible : PME de 20-100 employés par site.
       document traité comme une donnée. Le document n'est ni stocké ni
       journalisé (nom, taille, nombre de propositions — `pay_codes_ai_import`).
       RGPD : Anthropic = sous-traitant à déclarer. Sans clé : saisie manuelle.
-    - **Pas encore fait (spec)** : périodes de paie et clôture
-      (`pay_period`, réouverture tracée), anomalies bloquant la clôture,
-      export CSV générique (une ligne par salarié, jour et code, refusé si un
+    - **Pas encore fait (spec)** : export CSV générique (une ligne par salarié, jour et code, refusé si un
       code utilisé n'a pas de correspondance) et sa trace (`payroll_export`,
       hash). Écart à traiter : la spec veut un pointage brut jamais modifié,
       or `TimeEntry` est aujourd'hui modifiable par un manager (`isEdited`,
@@ -1293,7 +1291,34 @@ Cible : PME de 20-100 employés par site.
       catalogue aux managers (la page Codes de paie est admin). Temps réel :
       `work-entries:changed` ; les pointages et absences rechargent aussi
       les anomalies.
-    - Pas encore : clôture de période (verrou serveur), export.
+    - Clôture des mois : décision #45. Pas encore : l'export.
+
+45. **Clôture des périodes de paie : c'est le mois qui porte le verrou.**
+    `PayPeriod` (`companyId`, `month` "2026-11", unique) : `open` (aucune
+    ligne) → `in_review` (l'admin annonce la clôture) → `closed` →
+    `reopened`. `src/pay-periods`, lecture admin/manager, actions **admin
+    uniquement** (toute l'entreprise est concernée).
+    - **Clôture refusée (409, message détaillé)** tant que le mois n'est pas
+      terminé, ou que la liste de contrôle n'est pas vide
+      (`WorkEntriesService.closingChecklist`, toute l'entreprise) :
+      prestations que le calcul produirait mais pas encore calculées,
+      brouillons, anomalies ni résolues ni **marquées traitées**.
+    - **Anomalie « traitée »** (`WorkAnomalyAck`, clé `type:employé:jour`,
+      `POST /work-entries/anomalies/ack`, motif obligatoire, périmètre
+      manager vérifié) : pour une anomalie légitime (renfort sans shift,
+      heures sup refusées…) — elle reste affichée, grisée, avec son motif.
+    - **Verrou côté serveur** (`WorkEntriesService.ensureOpen`) : dans un
+      mois clôturé, recalcul, ajout, correction, mise à l'écart,
+      validation, dévalidation et acquittement d'anomalie sont refusés
+      (409) — pas seulement masqués à l'écran. Les pointages et absences
+      bruts restent saisissables, mais ne changent plus aucune prestation.
+    - **Réouverture** : admin, motif obligatoire, tracée (`AuditLog`
+      `pay_period_reopened` ; la clôture aussi : `pay_period_closed`) ; les
+      corrections suivantes passent par l'historique des prestations, et le
+      prochain export sera rectificatif.
+    - web-manager : bandeau « Période de paie » en haut de Prestations
+      (statut, liste de contrôle, Mettre en revue / Clôturer le mois /
+      Rouvrir) ; mois clôturé = actions masquées ou désactivées.
 
 ## Stack
 

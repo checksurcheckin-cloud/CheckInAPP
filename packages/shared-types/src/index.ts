@@ -219,6 +219,7 @@ export type WorkEntryAnomalyKind =
   | 'overtime_possible';
 
 export interface WorkEntryAnomaly {
+  key: string;
   kind: WorkEntryAnomalyKind;
   userId: string;
   name: string;
@@ -229,6 +230,26 @@ export interface WorkEntryAnomaly {
   shiftId?: string;
   workedMinutes?: number;
   plannedMinutes?: number;
+  // Marquée « traitée » par un manager : ne bloque plus la clôture.
+  acknowledged?: { comment: string; by: string; at: string };
+}
+
+// Période de paie (décision #45) : un mois par entreprise.
+export type PayPeriodStatus = 'open' | 'in_review' | 'closed' | 'reopened';
+
+export interface PayPeriod {
+  month: string; // "2026-11"
+  from: string;
+  to: string;
+  status: PayPeriodStatus;
+  ended: boolean;
+  closedBy: string | null;
+  closedAt: string | null;
+  reopenedBy: string | null;
+  reopenedAt: string | null;
+  reopenReason: string | null;
+  // Ce qui empêche la clôture (null pour un mois clôturé ou à venir).
+  checklist: { drafts: number; notComputed: number; openAnomalies: number } | null;
 }
 
 export interface WorkEntryAudit {

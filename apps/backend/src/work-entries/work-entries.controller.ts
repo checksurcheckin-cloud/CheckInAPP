@@ -9,6 +9,7 @@ import { SiteScopeService } from '../site-scope/site-scope.service';
 import { WorkEntriesService } from './work-entries.service';
 import { PAY_CODE_CATALOG } from '../pay-codes/pay-code-catalog';
 import {
+  AcknowledgeAnomalyDto,
   CommentDto,
   CreateWorkEntryDto,
   ListWorkEntriesDto,
@@ -45,6 +46,16 @@ export class WorkEntriesController {
   @Get('anomalies')
   anomalies(@CurrentUser() user: AuthenticatedUser, @Query() query: WorkEntryRangeDto) {
     return this.service.anomalies(user, query);
+  }
+
+  // Anomalie légitime marquée « traitée » (motif) : ne bloque plus la
+  // clôture (décision #45).
+  @Post('anomalies/ack')
+  @HttpCode(HttpStatus.OK)
+  async acknowledge(@CurrentUser() user: AuthenticatedUser, @Body() dto: AcknowledgeAnomalyDto) {
+    const userId = dto.key.split(':')[1];
+    if (userId) await this.siteScope.ensureUser(user, userId);
+    return this.service.acknowledge(user, dto.key, dto.comment);
   }
 
   @Post('recompute')

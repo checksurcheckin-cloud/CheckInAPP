@@ -5,5 +5,6 @@ import { WorkEntriesService } from './work-entries.service';
 @Module({
   controllers: [WorkEntriesController],
   providers: [WorkEntriesService],
+  exports: [WorkEntriesService],
 })
 export class WorkEntriesModule {}

@@ -104,6 +104,17 @@ export class CommentDto {
   comment: string;
 }
 
+export class AcknowledgeAnomalyDto {
+  @IsString()
+  @MaxLength(120)
+  key: string;
+
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  comment: string;
+}
+
 export class ValidateWorkEntriesDto {
   @IsArray()
   @ArrayMinSize(1)

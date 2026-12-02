@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -15,6 +16,7 @@ import {
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type {
   PayCodeDefinition,
+  PayPeriod,
   User,
   WorkEntry,
   WorkEntryAnomaly,
@@ -23,6 +25,7 @@ import type {
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, useSiteScope, useUsers } from '../lib/queries';
+import { useAuth } from '../services/AuthService';
 import { SiteSelect } from '../components/SiteSelect';
 import { dialogStyles } from '../components/ContractDialog';
 
@@ -83,7 +86,20 @@ export function PrestationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [entryDialog, setEntryDialog] = useState<{ entry: WorkEntry | null; userId?: string; date?: string } | null>(null);
-  const [commentDialog, setCommentDialog] = useState<{ entry: WorkEntry; action: 'dismiss' | 'unvalidate' } | null>(null);
+  const [commentDialog, setCommentDialog] = useState<
+    | { action: 'dismiss' | 'unvalidate'; entry: WorkEntry }
+    | { action: 'ack'; anomaly: WorkEntryAnomaly }
+    | { action: 'reopen' }
+    | null
+  >(null);
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const month = from.slice(0, 7);
+  const periodQuery = useQuery({ queryKey: [...queryKeys.workEntries, 'period', month], queryFn: () => apiClient.getPayPeriod(month) });
+  const period = periodQuery.data;
+  // Mois clôturé (décision #45) : plus aucune modification, le serveur la
+  // refuserait de toute façon.
+  const locked = period?.status === 'closed';
   const [overtime, setOvertime] = useState<{ anomaly: WorkEntryAnomaly; entry: WorkEntry } | null>(null);
   const [historyOf, setHistoryOf] = useState<WorkEntry | null>(null);
 
@@ -161,10 +177,10 @@ export function PrestationsPage() {
           allOptionLabel={scopeQuery.data?.scope.allSites === false ? 'Tous mes magasins' : 'Tous les magasins'}
         />
         <div style={{ flex: 1 }} />
-        <button className="btn" style={styles.secondaryButton} disabled={busy} onClick={() => setEntryDialog({ entry: null })}>
+        <button className="btn" style={styles.secondaryButton} disabled={busy || locked} onClick={() => setEntryDialog({ entry: null })}>
           <Plus size={15} /> Ajouter une prestation
         </button>
-        <button className="btn btn-gradient" style={styles.primaryButton} disabled={busy} onClick={() => void recompute()}>
+        <button className="btn btn-gradient" style={styles.primaryButton} disabled={busy || locked} onClick={() => void recompute()}>
           <RefreshCw size={15} /> Calculer depuis le pointage
         </button>
       </div>
@@ -180,7 +196,7 @@ export function PrestationsPage() {
           Afficher les lignes écartées
         </label>
         <div style={{ flex: 1 }} />
-        {drafts.length > 0 ? (
+        {drafts.length > 0 && !locked ? (
           <button
             className="btn"
             style={styles.validateButton}
@@ -194,6 +210,17 @@ export function PrestationsPage() {
         ) : null}
       </div>
 
+      {period ? (
+        <PeriodBanner
+          period={period}
+          isAdmin={isAdmin}
+          busy={busy}
+          onReview={() => void run(() => apiClient.reviewPayPeriod(month), 'Action impossible', 'Période mise en revue : terminez les validations avant la clôture.')}
+          onClose={() => void run(() => apiClient.closePayPeriod(month), 'Clôture impossible', 'Période clôturée : plus aucune prestation de ce mois ne peut être modifiée.')}
+          onReopen={() => setCommentDialog({ action: 'reopen' })}
+        />
+      ) : null}
+
       {notice ? <p style={styles.notice}>{notice}</p> : null}
       {error ? <p style={styles.error}>{error}</p> : null}
 
@@ -203,20 +230,29 @@ export function PrestationsPage() {
             <AlertTriangle size={17} color="#B45309" /> À vérifier
           </h2>
           {anomalies.map((a, i) => {
-            const prest = a.kind === 'overtime_possible' ? prestNormFor(a) : undefined;
+            const prest = a.kind === 'overtime_possible' && !locked ? prestNormFor(a) : undefined;
+            const handled = a.acknowledged;
             return (
-              <div key={i} style={styles.anomalyRow}>
+              <div key={i} style={{ ...styles.anomalyRow, ...(handled ? { opacity: 0.55 } : {}) }}>
                 <span style={styles.anomalyKind}>{ANOMALY_LABELS[a.kind]}</span>
                 <span style={styles.anomalyWho}>
                   {a.name} · {dayLabel(a.date)}
                 </span>
-                <span style={styles.anomalyDetail}>{a.detail}</span>
-                {prest ? (
+                <span style={styles.anomalyDetail}>
+                  {a.detail}
+                  {handled ? <em> — Traitée : « {handled.comment} »</em> : null}
+                </span>
+                {!handled && !locked ? (
+                  <button className="btn" style={styles.linkButton} onClick={() => setCommentDialog({ action: 'ack', anomaly: a })}>
+                    Marquer traitée
+                  </button>
+                ) : null}
+                {!handled && prest ? (
                   <button className="btn" style={styles.linkButton} onClick={() => setOvertime({ anomaly: a, entry: prest })}>
                     Reconnaître des heures sup
                   </button>
                 ) : null}
-                {a.kind === 'shift_without_clock_in' ? (
+                {a.kind === 'shift_without_clock_in' && !handled && !locked ? (
                   <button className="btn" style={styles.linkButton} onClick={() => setEntryDialog({ entry: null, userId: a.userId, date: a.date })}>
                     Encoder une absence ou une prestation
                   </button>
@@ -248,7 +284,7 @@ export function PrestationsPage() {
                   {hours.toFixed(2).replace('.', ',')} h prestées{days > 0 ? ` · ${days} j d'absence` : ''}
                 </span>
                 <div style={{ flex: 1 }} />
-                {groupDrafts.length > 0 ? (
+                {groupDrafts.length > 0 && !locked ? (
                   <button
                     className="btn"
                     style={styles.linkButton}
@@ -293,7 +329,7 @@ export function PrestationsPage() {
                           </span>
                         </td>
                         <td style={{ ...styles.td, width: 110, textAlign: 'right' }}>
-                          {e.status === 'draft' ? (
+                          {locked ? null : e.status === 'draft' ? (
                             <>
                               <IconButton title="Valider" onClick={() => void run(() => apiClient.validateWorkEntries([e.id]), 'Validation impossible')}>
                                 <Check size={14} />
@@ -344,18 +380,40 @@ export function PrestationsPage() {
 
       {commentDialog ? (
         <CommentDialog
-          title={commentDialog.action === 'dismiss' ? 'Écarter cette prestation ?' : 'Dévalider cette prestation ?'}
+          title={
+            commentDialog.action === 'dismiss'
+              ? 'Écarter cette prestation ?'
+              : commentDialog.action === 'unvalidate'
+                ? 'Dévalider cette prestation ?'
+                : commentDialog.action === 'ack'
+                  ? 'Marquer cette anomalie comme traitée ?'
+                  : 'Rouvrir la période ?'
+          }
           help={
             commentDialog.action === 'dismiss'
               ? "Elle ne sera pas exportée, et le recalcul ne la recréera pas. Indiquez pourquoi (pointage erroné, doublon…)."
-              : 'Elle repasse en brouillon pour être corrigée. Indiquez pourquoi.'
+              : commentDialog.action === 'unvalidate'
+                ? 'Elle repasse en brouillon pour être corrigée. Indiquez pourquoi.'
+                : commentDialog.action === 'ack'
+                  ? `${commentDialog.anomaly.name} · ${dayLabel(commentDialog.anomaly.date)} — ${commentDialog.anomaly.detail} Elle ne bloquera plus la clôture. Indiquez pourquoi elle est normale (ex. renfort demandé, heures sup refusées).`
+                  : 'Les prestations du mois redeviennent modifiables. Chaque correction sera tracée et le prochain export sera rectificatif. Indiquez pourquoi.'
           }
-          confirmLabel={commentDialog.action === 'dismiss' ? 'Écarter' : 'Dévalider'}
+          confirmLabel={
+            commentDialog.action === 'dismiss'
+              ? 'Écarter'
+              : commentDialog.action === 'unvalidate'
+                ? 'Dévalider'
+                : commentDialog.action === 'ack'
+                  ? 'Marquer traitée'
+                  : 'Rouvrir'
+          }
           onClose={() => setCommentDialog(null)}
           onConfirm={async (comment) => {
-            const { entry, action } = commentDialog;
-            if (action === 'dismiss') await apiClient.dismissWorkEntry(entry.id, comment);
-            else await apiClient.unvalidateWorkEntry(entry.id, comment);
+            const d = commentDialog;
+            if (d.action === 'dismiss') await apiClient.dismissWorkEntry(d.entry.id, comment);
+            else if (d.action === 'unvalidate') await apiClient.unvalidateWorkEntry(d.entry.id, comment);
+            else if (d.action === 'ack') await apiClient.acknowledgeWorkAnomaly(d.anomaly.key, comment);
+            else await apiClient.reopenPayPeriod(month, comment);
             await refresh();
           }}
         />
@@ -386,6 +444,91 @@ export function PrestationsPage() {
       ) : null}
 
       {historyOf ? <HistoryDialog entry={historyOf} users={users} onClose={() => setHistoryOf(null)} /> : null}
+    </div>
+  );
+}
+
+const PERIOD_STATUS: Record<string, { label: string; bg: string; fg: string }> = {
+  open: { label: 'Ouverte', bg: colors.primaryTint, fg: colors.primary },
+  in_review: { label: 'En revue', bg: '#FEF3C7', fg: '#B45309' },
+  closed: { label: 'Clôturée', bg: colors.successTint, fg: colors.success },
+  reopened: { label: 'Rouverte', bg: '#FEE2E2', fg: colors.danger },
+};
+
+// État du mois et ce qui empêche de le clôturer (décision #45). Clôture et
+// réouverture : admin uniquement.
+function PeriodBanner({
+  period,
+  isAdmin,
+  busy,
+  onReview,
+  onClose,
+  onReopen,
+}: {
+  period: PayPeriod;
+  isAdmin: boolean;
+  busy: boolean;
+  onReview: () => void;
+  onClose: () => void;
+  onReopen: () => void;
+}) {
+  const status = PERIOD_STATUS[period.status];
+  const c = period.checklist;
+  const items = c
+    ? [
+        { ok: c.notComputed === 0, label: c.notComputed === 0 ? 'Prestations calculées' : `${c.notComputed} prestation(s) à calculer` },
+        { ok: c.drafts === 0, label: c.drafts === 0 ? 'Tout est validé' : `${c.drafts} brouillon(s) à valider` },
+        { ok: c.openAnomalies === 0, label: c.openAnomalies === 0 ? 'Anomalies traitées' : `${c.openAnomalies} anomalie(s) à traiter` },
+      ]
+    : [];
+  const ready = c !== null && items.every((i) => i.ok);
+  return (
+    <div style={styles.period}>
+      <div style={styles.periodHead}>
+        {period.status === 'closed' ? <Lock size={16} color={colors.success} /> : null}
+        <strong>Période de paie</strong>
+        <span style={{ ...styles.periodStatus, backgroundColor: status.bg, color: status.fg }}>{status.label}</span>
+        {period.status === 'closed' && period.closedAt ? (
+          <span style={styles.muted}>
+            le {new Date(period.closedAt).toLocaleDateString('fr-BE')} — plus aucune prestation de ce mois ne peut être modifiée.
+          </span>
+        ) : null}
+        {period.status === 'reopened' && period.reopenReason ? (
+          <span style={styles.muted}>Rouverte : « {period.reopenReason} »</span>
+        ) : null}
+        <div style={{ flex: 1 }} />
+        {isAdmin && period.status === 'open' ? (
+          <button className="btn" style={styles.linkButton} disabled={busy} onClick={onReview}>
+            Mettre en revue
+          </button>
+        ) : null}
+        {isAdmin && period.status !== 'closed' ? (
+          <button
+            className="btn"
+            style={{ ...styles.validateButton, ...(ready && period.ended ? {} : { opacity: 0.5 }) }}
+            disabled={busy || !ready || !period.ended}
+            title={!period.ended ? 'Le mois n’est pas terminé' : ready ? undefined : 'Réglez d’abord les points ci-contre'}
+            onClick={onClose}
+          >
+            <Lock size={14} /> Clôturer le mois
+          </button>
+        ) : null}
+        {isAdmin && period.status === 'closed' ? (
+          <button className="btn" style={styles.secondaryButton} disabled={busy} onClick={onReopen}>
+            Rouvrir
+          </button>
+        ) : null}
+      </div>
+      {items.length > 0 ? (
+        <div style={styles.checklist}>
+          {items.map((i) => (
+            <span key={i.label} style={{ ...styles.checkItem, color: i.ok ? colors.success : '#B45309' }}>
+              {i.ok ? '✓' : '•'} {i.label}
+            </span>
+          ))}
+          {!period.ended ? <span style={styles.muted}>Mois en cours : clôture possible une fois terminé.</span> : null}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -870,6 +1013,18 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     cursor: 'pointer',
   },
+  period: {
+    border: `1px solid ${colors.border}`,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    padding: `${spacing.sm}px ${spacing.md}px`,
+    marginBottom: spacing.md,
+    boxShadow: shadows.sm,
+  },
+  periodHead: { display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap', fontSize: typography.sizes.sm },
+  periodStatus: { fontSize: typography.sizes.xs, fontWeight: 700, borderRadius: radius.full, padding: '2px 10px' },
+  checklist: { display: 'flex', gap: spacing.md, flexWrap: 'wrap', marginTop: spacing.xs },
+  checkItem: { fontSize: typography.sizes.sm, fontWeight: 600 },
   historyRow: {
     display: 'flex',
     flexDirection: 'column',

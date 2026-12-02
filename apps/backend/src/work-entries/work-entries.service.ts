@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, WorkEntry } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
@@ -35,6 +35,8 @@ interface Desired {
 export type AnomalyKind = 'missing_clock_out' | 'shift_without_clock_in' | 'clock_in_without_shift' | 'overtime_possible';
 
 export interface Anomaly {
+  // type:employé:jour — sert à la marquer « traitée ».
+  key: string;
   kind: AnomalyKind;
   userId: string;
   name: string;
@@ -46,6 +48,16 @@ export interface Anomaly {
   shiftId?: string;
   workedMinutes?: number;
   plannedMinutes?: number;
+  // Marquée « traitée » par un manager (ne bloque plus la clôture).
+  acknowledged?: { comment: string; by: string; at: Date };
+}
+
+export interface ClosingChecklist {
+  drafts: number;
+  // Prestations que le calcul produirait mais qui n'existent pas encore.
+  notComputed: number;
+  // Anomalies ni résolues ni marquées « traitées ».
+  openAnomalies: number;
 }
 
 const USER_SELECT = { select: { id: true, firstName: true, lastName: true, siteId: true, contractType: true, payrollStatus: true } } as const;
@@ -80,7 +92,60 @@ export class WorkEntriesService {
   async anomalies(user: AuthenticatedUser, query: WorkEntryRangeDto): Promise<Anomaly[]> {
     const { from, to } = this.range(query.from, query.to);
     const sites = await this.sites(user, query.siteId);
-    return (await this.analyze(user.companyId, sites, from, to)).anomalies;
+    const { anomalies } = await this.analyze(user.companyId, sites, from, to);
+    return this.withAcks(user.companyId, anomalies);
+  }
+
+  // Anomalie légitime (pointage sans shift prévu, heures sup non reconnues…)
+  // : marquée « traitée » avec un motif, elle ne bloque plus la clôture.
+  async acknowledge(user: AuthenticatedUser, key: string, comment: string) {
+    const match = /^(missing_clock_out|shift_without_clock_in|clock_in_without_shift|overtime_possible):([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/.exec(key);
+    if (!match) throw new BadRequestException('Anomalie inconnue');
+    const owner = await this.prisma.user.findFirst({ where: { id: match[2], companyId: user.companyId }, select: { id: true } });
+    if (!owner) throw new NotFoundException('Utilisateur introuvable');
+    await this.ensureOpen(user.companyId, [match[3]]);
+    await this.prisma.workAnomalyAck.upsert({
+      where: { companyId_key: { companyId: user.companyId, key } },
+      create: { companyId: user.companyId, key, comment: comment.trim(), by: user.userId },
+      update: { comment: comment.trim(), by: user.userId, at: new Date() },
+    });
+    this.changed(user.companyId);
+    return { key };
+  }
+
+  // Ce qui empêche de clôturer [from, to] pour toute l'entreprise
+  // (décision #45).
+  async closingChecklist(companyId: string, from: string, to: string): Promise<ClosingChecklist> {
+    const sites = (
+      await this.prisma.site.findMany({ where: { companyId }, select: { id: true, name: true, timezone: true } })
+    ).map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));
+    const [{ desired, anomalies }, drafts] = await Promise.all([
+      this.analyze(companyId, sites, from, to),
+      this.prisma.workEntry.count({ where: { companyId, status: 'draft', date: { gte: dayUtc(from), lte: dayUtc(to) } } }),
+    ]);
+    const existing = await this.prisma.workEntry.findMany({
+      where: { companyId, sourceKey: { in: desired.map((d) => d.key) } },
+      select: { sourceKey: true },
+    });
+    const have = new Set(existing.map((e) => e.sourceKey));
+    const acked = await this.withAcks(companyId, anomalies);
+    return {
+      drafts,
+      notComputed: desired.filter((d) => !have.has(d.key)).length,
+      openAnomalies: acked.filter((a) => !a.acknowledged).length,
+    };
+  }
+
+  private async withAcks(companyId: string, anomalies: Anomaly[]): Promise<Anomaly[]> {
+    if (anomalies.length === 0) return anomalies;
+    const acks = await this.prisma.workAnomalyAck.findMany({
+      where: { companyId, key: { in: anomalies.map((a) => a.key) } },
+    });
+    const byKey = new Map(acks.map((a) => [a.key, a]));
+    return anomalies.map((a) => {
+      const ack = byKey.get(a.key);
+      return ack ? { ...a, acknowledged: { comment: ack.comment, by: ack.by, at: ack.at } } : a;
+    });
   }
 
   // (Re)calcule les prestations de la période depuis le pointage et les
@@ -89,6 +154,7 @@ export class WorkEntriesService {
   // quelle.
   async recompute(user: AuthenticatedUser, query: WorkEntryRangeDto) {
     const { from, to } = this.range(query.from, query.to);
+    await this.ensureOpen(user.companyId, [from, to]);
     const sites = await this.sites(user, query.siteId);
     const siteIds = sites.map((s) => s.id);
     const { desired, scopeUserIds } = await this.analyze(user.companyId, sites, from, to);
@@ -159,6 +225,7 @@ export class WorkEntriesService {
 
   async create(user: AuthenticatedUser, dto: CreateWorkEntryDto) {
     const definition = this.definition(dto.code, dto.unit, dto.reason);
+    await this.ensureOpen(user.companyId, [dto.date]);
     const employee = await this.prisma.user.findFirst({
       where: { id: dto.userId, companyId: user.companyId },
       select: { id: true, siteId: true },
@@ -187,6 +254,7 @@ export class WorkEntriesService {
   // recalcul ne l'écrase plus. Motif obligatoire (DTO).
   async update(user: AuthenticatedUser, id: string, dto: UpdateWorkEntryDto) {
     const current = await this.findOwned(user.companyId, id);
+    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
     if (current.status !== 'draft') {
       throw new BadRequestException('Seule une prestation en brouillon se corrige (dévalidez-la d’abord)');
     }
@@ -213,6 +281,7 @@ export class WorkEntriesService {
   // recalcul ne la recrée pas, et pour l'historique.
   async dismiss(user: AuthenticatedUser, id: string, comment: string) {
     const current = await this.findOwned(user.companyId, id);
+    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
     if (current.status !== 'draft') throw new BadRequestException('Seule une prestation en brouillon peut être écartée');
     const entry = await this.prisma.workEntry.update({ where: { id }, data: { status: 'dismissed' } });
     await this.audit(user, id, 'dismiss', snapshot(current), snapshot(entry), comment);
@@ -224,6 +293,7 @@ export class WorkEntriesService {
     const entries = await this.prisma.workEntry.findMany({
       where: { id: { in: ids }, companyId: user.companyId, status: 'draft' },
     });
+    await this.ensureOpen(user.companyId, entries.map((e) => utcKey(e.date)));
     const now = new Date();
     for (const e of entries) {
       const entry = await this.prisma.workEntry.update({
@@ -238,6 +308,7 @@ export class WorkEntriesService {
 
   async unvalidate(user: AuthenticatedUser, id: string, comment: string) {
     const current = await this.findOwned(user.companyId, id);
+    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
     if (current.status !== 'validated') throw new BadRequestException("Cette prestation n'est pas validée");
     const entry = await this.prisma.workEntry.update({
       where: { id },
@@ -341,6 +412,7 @@ export class WorkEntriesService {
         const date = localDate(m.at, tzOf(siteId));
         if (!inRange(date)) continue;
         anomalies.push({
+          key: `missing_clock_out:${userId}:${date}`,
           kind: 'missing_clock_out',
           userId,
           name: nameOf.get(userId) ?? 'Employé',
@@ -406,6 +478,7 @@ export class WorkEntriesService {
       const site = siteById.get(d.siteId);
       if (overtime > OVERTIME_THRESHOLD_MINUTES) {
         anomalies.push({
+          key: `overtime_possible:${userId}:${date}`,
           kind: 'overtime_possible',
           userId,
           name: nameOf.get(userId) ?? 'Employé',
@@ -419,6 +492,7 @@ export class WorkEntriesService {
       }
       if (plannedMinutes === 0) {
         anomalies.push({
+          key: `clock_in_without_shift:${userId}:${date}`,
           kind: 'clock_in_without_shift',
           userId,
           name: nameOf.get(userId) ?? 'Employé',
@@ -458,6 +532,7 @@ export class WorkEntriesService {
       const k = `${sd.userId}|${sd.date}`;
       if (days.has(k) || absentOn.has(k)) continue;
       anomalies.push({
+        key: `shift_without_clock_in:${sd.userId}:${sd.date}`,
         kind: 'shift_without_clock_in',
         userId: sd.userId,
         name: nameOf.get(sd.userId) ?? 'Employé',
@@ -491,6 +566,25 @@ export class WorkEntriesService {
       await this.siteScope.ensureSite(user, siteId);
     }
     return site ? [site] : [];
+  }
+
+  // Verrou de clôture (décision #45), appliqué côté serveur : aucune
+  // écriture sur une prestation d'un mois clôturé.
+  async ensureOpen(companyId: string, dates: string[]) {
+    const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
+    if (months.length === 0) return;
+    // Une période qui couvre plusieurs mois : tous ceux du milieu aussi.
+    const sorted = months.sort();
+    const all: string[] = [];
+    for (let m = sorted[0]; m <= sorted[sorted.length - 1]; m = nextMonth(m)) all.push(m);
+    const closed = await this.prisma.payPeriod.findFirst({
+      where: { companyId, month: { in: all }, status: 'closed' },
+    });
+    if (closed) {
+      throw new ConflictException(
+        `La période ${monthLabel(closed.month)} est clôturée : plus aucune prestation ne peut y être modifiée sans réouverture par un admin.`,
+      );
+    }
   }
 
   private range(from: string, to: string) {
@@ -555,6 +649,16 @@ function utcKey(date: Date) {
 }
 
 const maxDate = (a: string, b: string) => (a > b ? a : b);
+
+function nextMonth(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+}
+
+export function monthLabel(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('fr-BE', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
 const minDate = (a: string, b: string) => (a < b ? a : b);
 
 function hm(minutes: number) {

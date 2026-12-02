@@ -57,6 +57,8 @@ describe('WorkEntriesService', () => {
         delete: jest.fn(),
       },
       workEntryAudit: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      payPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      workAnomalyAck: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn() },
     };
     realtime = { emitToCompany: jest.fn() };
     siteScope = { managedSiteIds: jest.fn().mockResolvedValue(null), ensureSite: jest.fn() };
@@ -177,7 +179,7 @@ describe('WorkEntriesService', () => {
       data: expect.objectContaining({ quantity: 8, origin: 'manual' }),
     });
 
-    prisma.workEntry.findFirst.mockResolvedValueOnce({ id: 'we-2', status: 'validated', code: 'PREST_NORM', unit: 'hours' });
+    prisma.workEntry.findFirst.mockResolvedValueOnce({ id: 'we-2', status: 'validated', code: 'PREST_NORM', unit: 'hours', date: D('2026-11-17') });
     await expect(service.update(manager, 'we-2', { quantity: 1, comment: 'test' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -192,5 +194,47 @@ describe('WorkEntriesService', () => {
       data: expect.objectContaining({ status: 'validated', validatedBy: 'manager-1' }),
     });
     expect(result).toEqual({ validated: 1 });
+  });
+
+  it('refuses any write in a closed month, on the server side', async () => {
+    prisma.payPeriod.findFirst.mockResolvedValue({ month: '2026-11', status: 'closed' });
+    await expect(service.recompute(manager, range)).rejects.toThrow('La période novembre 2026 est clôturée');
+    await expect(
+      service.create(manager, { userId: 'u-1', date: '2026-11-17', code: 'PREST_NORM', quantity: 1, unit: 'hours', comment: 'Oubli' }),
+    ).rejects.toThrow('clôturée');
+    prisma.workEntry.findFirst.mockResolvedValue({ id: 'we-1', companyId: 'company-a', status: 'validated', date: D('2026-11-16'), code: 'PREST_NORM', unit: 'hours' });
+    await expect(service.unvalidate(manager, 'we-1', 'erreur')).rejects.toThrow('clôturée');
+    expect(prisma.payPeriod.findFirst).toHaveBeenCalledWith({
+      where: { companyId: 'company-a', month: { in: ['2026-11'] }, status: 'closed' },
+    });
+    expect(prisma.workEntry.create).not.toHaveBeenCalled();
+    expect(prisma.workEntry.update).not.toHaveBeenCalled();
+  });
+
+  it('marks an anomaly as handled, with a reason, and reports it as such', async () => {
+    await service.acknowledge(manager, 'clock_in_without_shift:11111111-1111-4111-8111-111111111111:2026-11-16', 'Renfort demandé par téléphone');
+    expect(prisma.user.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: '11111111-1111-4111-8111-111111111111', companyId: 'company-a' } }),
+    );
+    expect(prisma.workAnomalyAck.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ create: expect.objectContaining({ comment: 'Renfort demandé par téléphone', by: 'manager-1' }) }),
+    );
+    await expect(service.acknowledge(manager, 'nimporte-quoi', 'x x x')).rejects.toBeInstanceOf(BadRequestException);
+
+    prisma.workAnomalyAck.findMany.mockResolvedValue([
+      { key: 'overtime_possible:u-1:2026-11-16', comment: 'Pas d’heures sup', by: 'manager-1', at: T('2026-11-20T10:00:00Z') },
+    ]);
+    const anomalies = await service.anomalies(manager, range);
+    expect(anomalies.find((a) => a.kind === 'overtime_possible')?.acknowledged?.comment).toBe('Pas d’heures sup');
+    expect(anomalies.find((a) => a.kind === 'shift_without_clock_in')?.acknowledged).toBeUndefined();
+  });
+
+  it('lists what blocks the closing: drafts, missing computation, open anomalies', async () => {
+    prisma.workEntry.count = jest.fn().mockResolvedValue(4);
+    prisma.workEntry.findMany.mockResolvedValueOnce([{ sourceKey: 'u-1:2026-11-16:PREST_NORM' }]);
+    const checklist = await service.closingChecklist('company-a', '2026-11-16', '2026-11-22');
+    // Calculées : PREST_NORM u-1, MALADIE x2 -> 2 manquantes. Anomalies : 2.
+    expect(checklist).toEqual({ drafts: 4, notComputed: 2, openAnomalies: 2 });
+    expect(prisma.site.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 'company-a' } }));
   });
 });

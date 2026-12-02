@@ -29,6 +29,7 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  PayPeriod,
   WorkEntry,
   WorkEntryAnomaly,
   WorkEntryAudit,
@@ -402,6 +403,27 @@ export class ApiClient {
 
   unvalidateWorkEntry(id: string, comment: string) {
     return this.request<WorkEntry>('POST', `/work-entries/${id}/unvalidate`, { comment });
+  }
+
+  acknowledgeWorkAnomaly(key: string, comment: string) {
+    return this.request<{ key: string }>('POST', '/work-entries/anomalies/ack', { key, comment });
+  }
+
+  // ---- Périodes de paie (décision #45) ----
+  getPayPeriod(month: string) {
+    return this.request<PayPeriod>('GET', `/pay-periods/${month}`);
+  }
+
+  reviewPayPeriod(month: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/review`);
+  }
+
+  closePayPeriod(month: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/close`);
+  }
+
+  reopenPayPeriod(month: string, comment: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/reopen`, { comment });
   }
 
   getWorkEntryHistory(id: string) {

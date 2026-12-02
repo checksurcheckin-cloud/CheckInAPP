@@ -214,6 +214,18 @@ Cible : PME de 20-100 employés par site.
       ne l'expose pas) et/ou changer son jour, en une seule dépose
       (`PlanningPage.moveShift`, combine `PATCH /shifts/:id` et
       `POST /shifts/:id/assign`).
+    - **X d'un shift venu du Shift market** : `ShiftAssignment.fromMarket`
+      (vrai pour une assignation obtenue sur le marché — créneau libre publié
+      pris par candidature validée ou par dépose du manager, ou échange
+      validé). Sur un shift publié avec une telle assignation, le X propose
+      d'abord de le **remettre sur le Shift market** (`POST
+      /shifts/:id/unassign`, `keepOnMarket: true` : l'assignation est
+      supprimée avec ses offres d'échange, le créneau redevient libre avec
+      son public d'avant, notification `shift_available`), sinon « Non,
+      supprimer le shift » (confirmation habituelle). Tout autre shift : X =
+      suppression, comme avant. Pas d'autre moyen de retirer un titulaire
+      (choix produit : pas de bouton dédié ni de dépose sur « Shifts
+      disponibles »).
 
 13. **Création de shift = modèle sans date d'abord, date au moment de la
     dépose.** Le formulaire « Nouveau shift » ne prend plus que des heures

@@ -230,9 +230,11 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   marketButtonText: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // En bas à droite, à hauteur de la durée : en haut, les icônes
+  // chevauchaient l'horaire dès qu'il y en avait plus de deux.
   cardActions: {
     position: 'absolute',
-    top: spacing.xs,
+    bottom: spacing.xs,
     right: spacing.xs,
     display: 'flex',
     gap: 2,

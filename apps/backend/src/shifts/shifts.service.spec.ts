@@ -121,6 +121,68 @@ describe('ShiftsService', () => {
     service = module.get(ShiftsService);
   });
 
+  describe('unassign', () => {
+    const published = {
+      id: 'shift-1',
+      siteId: 'site-1',
+      status: 'published',
+      startsAt: new Date('2026-06-10T08:00:00.000Z'),
+      endsAt: new Date('2026-06-10T12:00:00.000Z'),
+      assignments: [{ id: 'assignment-1', userId: 'user-1', status: 'offered', offers: [{ id: 'offer-1' }] }],
+    };
+
+    it('only touches a shift of the caller company', async () => {
+      prisma.shift.findFirst.mockResolvedValue(null);
+      await expect(service.unassign('company-a', 'shift-of-b', { keepOnMarket: true })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(prisma.shift.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'shift-of-b', site: { companyId: 'company-a' } } }),
+      );
+    });
+
+    it('puts a published shift back on the market, clearing its swap offers', async () => {
+      prisma.shift.findFirst.mockResolvedValue(published);
+
+      const result = await service.unassign('company-a', 'shift-1', { keepOnMarket: true });
+
+      expect(prisma.shiftOfferCandidate.deleteMany).toHaveBeenCalledWith({ where: { offerId: { in: ['offer-1'] } } });
+      expect(prisma.shiftOffer.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['offer-1'] } } });
+      expect(prisma.shiftAssignment.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['assignment-1'] } } });
+      expect(prisma.shift.update).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: 'published', onMarket: true });
+      expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'shifts:changed');
+      expect(notifications.notifyOpenShiftAvailable).toHaveBeenCalledWith('company-a', 'shift-1');
+    });
+
+    it('turns a published shift back into a draft when it should not go on the market', async () => {
+      prisma.shift.findFirst.mockResolvedValue(published);
+
+      const result = await service.unassign('company-a', 'shift-1', { keepOnMarket: false });
+
+      expect(prisma.shift.update).toHaveBeenCalledWith({ where: { id: 'shift-1' }, data: { status: 'draft' } });
+      expect(result).toEqual({ status: 'draft', onMarket: false });
+      expect(notifications.notifyOpenShiftAvailable).not.toHaveBeenCalled();
+    });
+
+    it('refuses a shift without holder or already ended', async () => {
+      prisma.shift.findFirst.mockResolvedValue({ ...published, assignments: [] });
+      await expect(service.unassign('company-a', 'shift-1', { keepOnMarket: true })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+
+      prisma.shift.findFirst.mockResolvedValue({
+        ...published,
+        startsAt: new Date('2026-04-01T08:00:00.000Z'),
+        endsAt: new Date('2026-04-01T12:00:00.000Z'),
+      });
+      await expect(service.unassign('company-a', 'shift-1', { keepOnMarket: true })).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(prisma.shiftAssignment.deleteMany).not.toHaveBeenCalled();
+    });
+  });
+
   describe('findAll', () => {
     it('scopes an employee to shifts where they have an assignment', async () => {
       prisma.shift.findMany.mockResolvedValue([]);
@@ -385,7 +447,7 @@ describe('ShiftsService', () => {
       await service.assign('company-a', 'shift-1', { userId: 'user-2' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-1', userId: 'user-2', status: 'assigned' },
+        data: { shiftId: 'shift-1', userId: 'user-2', status: 'assigned', fromMarket: false },
       });
     });
 
@@ -424,7 +486,7 @@ describe('ShiftsService', () => {
         include: { shift: true },
       });
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned', fromMarket: false },
       });
       expect(realtime.emitToCompany).not.toHaveBeenCalled();
     });
@@ -439,7 +501,7 @@ describe('ShiftsService', () => {
       await service.assign('company-a', 'shift-1', { userId: 'user-1' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned', fromMarket: false },
       });
     });
 
@@ -490,7 +552,7 @@ describe('ShiftsService', () => {
       await service.assign('company-a', 'shift-1', { userId: 'user-1' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned', fromMarket: false },
       });
     });
 
@@ -525,7 +587,7 @@ describe('ShiftsService', () => {
       await service.assign('company-a', 'shift-1', { userId: 'user-1' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'shift-1', userId: 'user-1', status: 'assigned', fromMarket: false },
       });
     });
 
@@ -573,7 +635,7 @@ describe('ShiftsService', () => {
       await service.assign('company-a', 'shift-tz', { userId: 'user-1' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'shift-tz', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'shift-tz', userId: 'user-1', status: 'assigned', fromMarket: false },
       });
     });
 
@@ -986,7 +1048,7 @@ describe('ShiftsService', () => {
       expect(prisma.shiftOfferCandidate.deleteMany).toHaveBeenCalledWith({ where: { offerId: 'offer-1' } });
       expect(prisma.shiftAssignment.update).toHaveBeenCalledWith({
         where: { id: 'assignment-1' },
-        data: { userId: 'user-2', status: 'confirmed' },
+        data: { userId: 'user-2', status: 'confirmed', fromMarket: true },
       });
       expect(prisma.shiftOffer.update).toHaveBeenCalledWith({
         where: { id: 'offer-1' },
@@ -1184,7 +1246,7 @@ describe('ShiftsService', () => {
       await service.approveOpenShift('company-a', 'open-1', { userId: 'user-1' });
 
       expect(prisma.shiftAssignment.create).toHaveBeenCalledWith({
-        data: { shiftId: 'open-1', userId: 'user-1', status: 'assigned' },
+        data: { shiftId: 'open-1', userId: 'user-1', status: 'assigned', fromMarket: true },
       });
       expect(prisma.shiftApplication.deleteMany).toHaveBeenCalledWith({ where: { shiftId: 'open-1' } });
       expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'shifts:changed');

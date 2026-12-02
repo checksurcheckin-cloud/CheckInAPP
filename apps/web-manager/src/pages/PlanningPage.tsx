@@ -35,7 +35,7 @@ import { ShiftTemplateCard } from '../components/ShiftTemplateCard';
 import { Dialog } from '../components/Dialog';
 import { MonthCalendar } from '../components/MonthCalendar';
 import { EditShiftDialog } from '../components/EditShiftDialog';
-import { MarketProposalDialog } from '../components/MarketProposalDialog';
+import { MarketProposalDialog, marketScopeLabel } from '../components/MarketProposalDialog';
 import {
   startOfWeek,
   addDays,
@@ -111,6 +111,9 @@ export function PlanningPage() {
   const [activeDrag, setActiveDrag] = useState<DragPayload | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  // Shift venu du Shift market dont on a cliqué le X : le remettre sur le
+  // marché ou le supprimer (choix du manager).
+  const [unassignTarget, setUnassignTarget] = useState<Shift | null>(null);
   const [editingShift, setEditingShift] = useState<Shift | null>(null);
   const [marketTarget, setMarketTarget] = useState<Shift | null>(null);
   const [publishConfirmOpen, setPublishConfirmOpen] = useState(false);
@@ -234,7 +237,15 @@ export function PlanningPage() {
     saveShiftTemplates(next);
   };
 
+  // X d'une carte. Un shift publié dont le titulaire l'a obtenu sur le
+  // Shift market (fromMarket) : on propose d'abord de l'y remettre plutôt
+  // que de le supprimer. Sinon, simple confirmation de suppression.
   const deleteShift = (shiftId: string) => {
+    const shift = shifts.find((s) => s.id === shiftId);
+    if (shift?.status === 'published' && shift.assignments?.some((a) => a.fromMarket && a.status !== 'cancelled')) {
+      setUnassignTarget(shift);
+      return;
+    }
     setDeleteTarget(shiftId);
   };
 
@@ -330,6 +341,27 @@ export function PlanningPage() {
       setBusyId(null);
     }
   };
+
+  // Retire le titulaire ; le shift publié redevient un créneau libre du
+  // Shift market, avec son public d'avant.
+  const unassign = async (shiftId: string, keepOnMarket: boolean) => {
+    setUnassignTarget(null);
+    setBusyId(shiftId);
+    try {
+      await apiClient.unassignShift(shiftId, keepOnMarket);
+      await refreshShifts();
+    } catch (err) {
+      setConflictMessage(err instanceof ApiError ? err.message : "Impossible de retirer l'employé de ce shift");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const unassignHolderName = (() => {
+    const holderId = unassignTarget?.assignments?.[0]?.userId;
+    const holder = users.find((u) => u.id === holderId);
+    return holder ? `${holder.firstName} ${holder.lastName}` : "l'employé";
+  })();
 
   // Dépose d'un modèle (sans date) sur une cellule : crée le vrai shift daté
   // à ce jour-là, et l'assigne dans le même geste si déposé sur la ligne
@@ -860,7 +892,7 @@ export function PlanningPage() {
                       onDeleteShift={deleteShift}
                       onDuplicateShift={duplicateShift}
                       onProposeOnMarket={setMarketTarget}
-                      onEditShift={setEditingShift}
+                          onEditShift={setEditingShift}
                       onPublishShift={publishShift}
                       busyId={busyId}
                       readOnly={readOnly}
@@ -932,6 +964,33 @@ export function PlanningPage() {
         onConfirm={confirmDeleteShift}
         onClose={() => setDeleteTarget(null)}
       />
+
+      <Dialog
+        open={unassignTarget !== null}
+        variant="info"
+        title="Remettre ce shift sur le Shift market ?"
+        message={
+          unassignTarget
+            ? `${unassignHolderName} a obtenu ce shift sur le Shift market. Il peut y retourner pour que quelqu'un d'autre le prenne (proposé à : ${marketScopeLabel(unassignTarget).toLowerCase()}), ou être supprimé.`
+            : ''
+        }
+        confirmLabel="Remettre sur le Shift market"
+        cancelLabel="Annuler"
+        onConfirm={() => unassignTarget && void unassign(unassignTarget.id, true)}
+        onClose={() => setUnassignTarget(null)}
+      >
+        <button
+          className="btn"
+          style={styles.unassignDraftButton}
+          onClick={() => {
+            if (!unassignTarget) return;
+            setDeleteTarget(unassignTarget.id);
+            setUnassignTarget(null);
+          }}
+        >
+          Non, supprimer le shift
+        </button>
+      </Dialog>
 
       <Dialog
         open={publishConfirmOpen}
@@ -1083,6 +1142,17 @@ const styles: Record<string, React.CSSProperties> = {
     paddingBottom: spacing.xs,
   },
   templateSentinel: { height: 0 },
+  unassignDraftButton: {
+    display: 'block',
+    margin: `0 auto ${spacing.md}px`,
+    border: 'none',
+    background: 'transparent',
+    color: colors.textSecondary,
+    fontSize: typography.sizes.sm,
+    fontWeight: 600,
+    textDecoration: 'underline',
+    cursor: 'pointer',
+  },
   // zIndex au-dessus des cellules sticky de la grille (zIndex 2).
   complianceButton: {
     display: 'flex',

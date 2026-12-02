@@ -9,6 +9,7 @@ import { ShiftsService } from './shifts.service';
 import { CreateShiftDto } from './dto/create-shift.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { AssignShiftDto } from './dto/assign-shift.dto';
+import { UnassignShiftDto } from './dto/unassign-shift.dto';
 import { ApproveShiftOfferDto } from './dto/approve-shift-offer.dto';
 import { ProposeShiftOnMarketDto } from './dto/propose-shift-on-market.dto';
 import { FindShiftsQueryDto } from './dto/find-shifts-query.dto';
@@ -89,6 +90,16 @@ export class ShiftsController {
   async assign(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: AssignShiftDto) {
     await this.siteScope.ensureShift(user, id);
     return this.shiftsService.assign(user.companyId, id, dto);
+  }
+
+  // Retire le titulaire ; un shift publié retourne sur le marché ou repasse
+  // en brouillon selon keepOnMarket.
+  @Post('shifts/:id/unassign')
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'manager')
+  async unassign(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UnassignShiftDto) {
+    await this.siteScope.ensureShift(user, id);
+    return this.shiftsService.unassign(user.companyId, id, dto);
   }
 
   // Un employé candidate sur un créneau libre publié de son magasin (entrée

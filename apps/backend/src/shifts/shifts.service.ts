@@ -7,6 +7,7 @@ import { isInMarketAudience, marketAudienceWhere } from './market-audience';
 import { CreateShiftDto } from './dto/create-shift.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { AssignShiftDto } from './dto/assign-shift.dto';
+import { UnassignShiftDto } from './dto/unassign-shift.dto';
 import { ApproveShiftOfferDto } from './dto/approve-shift-offer.dto';
 import { FindShiftsQueryDto } from './dto/find-shifts-query.dto';
 import { ProposeShiftOnMarketDto } from './dto/propose-shift-on-market.dto';
@@ -371,7 +372,10 @@ export class ShiftsService {
     await this.ensureNoOverlap(dto.userId, shift.startsAt, shift.endsAt, shiftId);
 
     const assignment = await this.prisma.shiftAssignment.create({
-      data: { shiftId, userId: dto.userId, status: 'assigned' },
+      // Un shift publié sans titulaire est sur le Shift market (décision
+      // #30) : qu'il soit pris par candidature validée ou déposé par le
+      // manager, son titulaire l'a obtenu sur le marché.
+      data: { shiftId, userId: dto.userId, status: 'assigned', fromMarket: shift.status === 'published' },
     });
     // Le créneau n'est plus libre : les candidatures du marché (ShiftApplication)
     // n'ont plus d'objet, quelle que soit la façon dont il a été pourvu
@@ -388,6 +392,42 @@ export class ShiftsService {
       await this.notifications.notifyShiftAssigned(companyId, shiftId, dto.userId);
     }
     return assignment;
+  }
+
+  // Le manager retire le titulaire d'un shift obtenu sur le Shift market (X
+  // de la carte, « Remettre sur le Shift market »). L'assignation est supprimée, avec
+  // ses offres d'échange et leurs candidatures (devenues sans objet). Un
+  // shift publié redevient un créneau libre : il retourne sur le Shift
+  // market avec son public d'avant (keepOnMarket), ou repasse en brouillon.
+  async unassign(companyId: string, shiftId: string, dto: UnassignShiftDto) {
+    const shift = await this.findOne(companyId, shiftId);
+    ensureNotEnded(shift.endsAt, 'Ce shift est terminé, son titulaire ne peut plus être retiré');
+    const active = shift.assignments.filter((a) => a.status !== 'cancelled');
+    if (active.length === 0) {
+      throw new ConflictException("Ce shift n'a pas de titulaire");
+    }
+
+    const assignmentIds = active.map((a) => a.id);
+    const offerIds = active.flatMap((a) => a.offers.map((o) => o.id));
+    const backToDraft = shift.status === 'published' && !dto.keepOnMarket;
+    await this.prisma.$transaction([
+      this.prisma.shiftOfferCandidate.deleteMany({ where: { offerId: { in: offerIds } } }),
+      this.prisma.shiftOffer.deleteMany({ where: { id: { in: offerIds } } }),
+      this.prisma.shiftAssignment.deleteMany({ where: { id: { in: assignmentIds } } }),
+      ...(backToDraft ? [this.prisma.shift.update({ where: { id: shiftId }, data: { status: 'draft' } })] : []),
+    ]);
+
+    // Un brouillon reste un travail de préparation (décision #23) ; un shift
+    // publié change pour l'ancien titulaire et, s'il reste publié, pour le
+    // public du marché.
+    const onMarket = shift.status === 'published' && dto.keepOnMarket;
+    if (shift.status === 'published') {
+      this.realtime.emitToCompany(companyId, 'shifts:changed');
+    }
+    if (onMarket) {
+      await this.notifications.notifyOpenShiftAvailable(companyId, shiftId);
+    }
+    return { status: backToDraft ? ('draft' as const) : shift.status, onMarket };
   }
 
   async offerAssignment(companyId: string, employee: AuthenticatedUser, assignmentId: string) {
@@ -491,7 +531,7 @@ export class ShiftsService {
       this.prisma.shiftOfferCandidate.deleteMany({ where: { offerId } }),
       this.prisma.shiftAssignment.update({
         where: { id: offer.shiftAssignmentId },
-        data: { userId: dto.userId, status: 'confirmed' },
+        data: { userId: dto.userId, status: 'confirmed', fromMarket: true },
       }),
       this.prisma.shiftOffer.update({
         where: { id: offerId },

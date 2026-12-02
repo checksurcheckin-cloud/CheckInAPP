@@ -232,6 +232,8 @@ export interface ShiftAssignment {
   shiftId: string;
   userId: string;
   status: AssignmentStatus;
+  // Obtenu sur le Shift market (créneau libre publié ou échange validé).
+  fromMarket?: boolean;
   offers?: ShiftOffer[];
 }
 

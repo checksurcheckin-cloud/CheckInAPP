@@ -29,6 +29,7 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  ShiftStatus,
   SiteStaffingNeeds,
   StaffingNeedLine,
 } from '@horaires/shared-types';
@@ -444,6 +445,14 @@ export class ApiClient {
 
   deleteShift(shiftId: string) {
     return this.request<void>('DELETE', `/shifts/${shiftId}`);
+  }
+
+  // Retire le titulaire. Shift publié : keepOnMarket = retour sur le Shift
+  // market (créneau libre), sinon il repasse en brouillon.
+  unassignShift(shiftId: string, keepOnMarket: boolean) {
+    return this.request<{ status: ShiftStatus; onMarket: boolean }>('POST', `/shifts/${shiftId}/unassign`, {
+      keepOnMarket,
+    });
   }
 
   assignShift(shiftId: string, userId: string) {

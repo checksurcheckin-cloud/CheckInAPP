@@ -8,6 +8,7 @@ import { CurrentUser, AuthenticatedUser } from '../auth/current-user.decorator';
 import { ComplianceService } from './compliance.service';
 import { CheckComplianceQueryDto } from './dto/check-compliance-query.dto';
 import { AcknowledgeComplianceDto } from './dto/acknowledge-compliance.dto';
+import { PreviewComplianceDto } from './dto/preview-compliance.dto';
 
 // Conformité du planning au droit du travail belge (avertissements, jamais
 // bloquants) — web-manager uniquement.
@@ -28,6 +29,13 @@ export class ComplianceController {
   @Get('joint-committees')
   listJointCommittees() {
     return this.complianceService.listRulePacks();
+  }
+
+  // Shift market : alertes par candidat avant de valider (rien n'est écrit).
+  @Post('preview')
+  @HttpCode(HttpStatus.OK)
+  preview(@CurrentUser() user: AuthenticatedUser, @Body() dto: PreviewComplianceDto) {
+    return this.complianceService.preview(user.companyId, dto);
   }
 
   @Post('acknowledge')

@@ -379,7 +379,17 @@ export class ApiClient {
   }
 
   // Publication malgré des alertes : tracé dans l'AuditLog.
-  acknowledgeCompliance(payload: { shiftIds: string[]; violations: ComplianceViolation[] }) {
+  // Shift market : alertes que créerait ce shift pour chaque candidat
+  // (userId -> alertes), rien n'est enregistré.
+  previewCompliance(shiftId: string, userIds: string[]) {
+    return this.request<Record<string, ComplianceViolation[]>>('POST', '/compliance/preview', { shiftId, userIds });
+  }
+
+  acknowledgeCompliance(payload: {
+    shiftIds: string[];
+    violations: ComplianceViolation[];
+    context?: 'publish' | 'market_approval';
+  }) {
     return this.request<void>('POST', '/compliance/acknowledge', payload);
   }
 

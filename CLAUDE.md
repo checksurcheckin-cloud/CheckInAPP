@@ -1017,6 +1017,12 @@ Cible : PME de 20-100 employés par site.
       (`compliance_warnings_acknowledged`, `POST /compliance/acknowledge`,
       première écriture de cette table). Les `info` ne s'affichent que dans
       le panneau.
+    - **Shift market** (`ShiftApprovalPage`) : chaque candidat est contrôlé
+      « comme s'il avait le shift » (`POST /compliance/preview`, rien
+      n'est écrit ; seules les alertes `error`/`warning` qui touchent CE
+      shift) — ⚠ dans la liste des candidats, pastille pour celui choisi, et
+      « Valider » ouvre « Valider quand même » s'il y a des alertes, tracé
+      comme la publication (`context: 'market_approval'`).
     - **À faire valider** par un secrétariat social avant de présenter ces
       contrôles comme « conformes » ; les règles propres à chaque CP (CCT
       sectorielles) restent partielles. Pas de jours fériés, ni de

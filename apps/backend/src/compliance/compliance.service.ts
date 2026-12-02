@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ComplianceShift, Violation, checkEmployee } from './compliance.engine';
 import { CheckComplianceQueryDto } from './dto/check-compliance-query.dto';
 import { AcknowledgeComplianceDto } from './dto/acknowledge-compliance.dto';
+import { PreviewComplianceDto } from './dto/preview-compliance.dto';
 import { RULE_PACKS } from './rule-packs';
 
 const DAY = 24 * 3_600_000;
@@ -125,6 +126,87 @@ export class ComplianceService {
     };
   }
 
+  // Shift market : alertes que créerait ce shift s'il était donné à chacun
+  // des candidats (sans rien enregistrer). Seules les infractions qui
+  // touchent CE shift sont renvoyées, sans les simples rappels (info).
+  async preview(
+    companyId: string,
+    dto: PreviewComplianceDto,
+    now = new Date(),
+  ): Promise<Record<string, Violation[]>> {
+    const shift = await this.prisma.shift.findFirst({
+      where: { id: dto.shiftId, site: { companyId } },
+      select: {
+        id: true,
+        startsAt: true,
+        endsAt: true,
+        site: { select: { timezone: true, jointCommittee: true, company: { select: { jointCommittee: true } } } },
+      },
+    });
+    if (!shift) throw new NotFoundException('Shift introuvable');
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: dto.userIds }, companyId },
+      select: { id: true, contractType: true, weeklyContractHours: true, birthDate: true },
+    });
+    const isStudent = users.some((u) => u.contractType === 'student');
+    const yearStart = new Date(Date.UTC(shift.startsAt.getUTCFullYear(), 0, 1) - DAY);
+    const assignments = await this.prisma.shiftAssignment.findMany({
+      where: {
+        userId: { in: users.map((u) => u.id) },
+        status: { not: 'cancelled' },
+        shiftId: { not: shift.id },
+        shift: {
+          status: { not: 'cancelled' },
+          site: { companyId },
+          startsAt: { lt: new Date(shift.endsAt.getTime() + MARGIN) },
+          endsAt: { gt: isStudent ? yearStart : new Date(shift.startsAt.getTime() - MARGIN) },
+        },
+      },
+      select: {
+        userId: true,
+        shift: {
+          select: {
+            id: true,
+            startsAt: true,
+            endsAt: true,
+            status: true,
+            site: { select: { timezone: true, jointCommittee: true, company: { select: { jointCommittee: true } } } },
+          },
+        },
+      },
+    });
+
+    const toComplianceShift = (s: typeof shift & { status: string }): ComplianceShift => ({
+      id: s.id,
+      startsAt: s.startsAt,
+      endsAt: s.endsAt,
+      status: s.status,
+      timezone: s.site.timezone ?? 'Europe/Brussels',
+      jointCommittee: s.site.jointCommittee ?? s.site.company.jointCommittee,
+    });
+    // Le shift tel qu'il serait une fois validé : publié, au candidat.
+    const target = toComplianceShift({ ...shift, status: 'published' });
+
+    const result: Record<string, Violation[]> = {};
+    for (const user of users) {
+      const own = assignments.filter((a) => a.userId === user.id).map((a) => toComplianceShift(a.shift));
+      const shifts = user.contractType === 'student' ? own : own.filter((s) => s.endsAt > new Date(shift.startsAt.getTime() - MARGIN));
+      result[user.id] = checkEmployee({
+        employee: {
+          id: user.id,
+          contractType: user.contractType,
+          weeklyContractHours: user.weeklyContractHours,
+          birthDate: user.birthDate,
+        },
+        shifts: [...shifts, target],
+        window: { from: shift.startsAt, to: shift.endsAt },
+        now,
+      }).filter((v) => v.severity !== 'info' && v.shiftIds.includes(shift.id));
+    }
+    return result;
+  }
+
   // Trace dans l'AuditLog qu'un manager a publié malgré des alertes —
   // l'avertissement n'est pas bloquant, mais il doit être assumé.
   async acknowledge(companyId: string, actorId: string, dto: AcknowledgeComplianceDto) {
@@ -142,6 +224,7 @@ export class ComplianceService {
         action: 'compliance_warnings_acknowledged',
         targetTable: 'shifts',
         payload: {
+          context: dto.context ?? 'publish',
           shiftIds: dto.shiftIds,
           violations: dto.violations.map((v) => ({ ...v })),
         },

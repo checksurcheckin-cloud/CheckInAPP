@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsIn, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class AcknowledgedViolationDto {
@@ -21,8 +21,15 @@ export class AcknowledgedViolationDto {
   message: string;
 }
 
-// Le manager publie malgré des alertes de conformité : trace dans l'AuditLog.
+// Le manager publie (ou valide un candidat du Shift market) malgré des
+// alertes de conformité : trace dans l'AuditLog.
 export class AcknowledgeComplianceDto {
+  // 'publish' (défaut) : publication de brouillons ; 'market_approval' :
+  // validation d'un candidat sur un échange ou un créneau libre.
+  @IsOptional()
+  @IsIn(['publish', 'market_approval'])
+  context?: 'publish' | 'market_approval';
+
   @IsArray()
   @ArrayMaxSize(500)
   @IsUUID('all', { each: true })

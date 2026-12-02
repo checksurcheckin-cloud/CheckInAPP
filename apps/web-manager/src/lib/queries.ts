@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { Socket } from '@horaires/api-client';
-import type { PresentEmployee } from '@horaires/shared-types';
+import type { ComplianceViolation, PendingShiftOffer, PresentEmployee } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
 import { loadManagedSites } from './siteScope';
 
@@ -21,6 +21,8 @@ export const queryKeys = {
   compliance: ['compliance'] as const,
   complianceRange: (siteId: string, from: string, to: string) => ['compliance', siteId, from, to] as const,
   jointCommittees: ['joint-committees'] as const,
+  compliancePreview: (shiftId: string, userIds: string[]) =>
+    ['compliance', 'preview', shiftId, [...userIds].sort().join(',')] as const,
   dashboard: ['dashboard'] as const,
   dashboardForSite: (siteId: string) => ['dashboard', siteId] as const,
   staffingNeeds: ['staffing-needs'] as const,
@@ -124,6 +126,29 @@ export function useDashboard(siteId: string | null) {
     queryKey: queryKeys.dashboardForSite(siteId ?? 'all'),
     queryFn: () => apiClient.getDashboard(siteId),
     refetchInterval: 60_000,
+  });
+}
+
+// Shift market : alertes de conformité par candidat, pour chaque entrée qui
+// en a (shiftId -> userId -> alertes). Clé sous 'compliance' : rechargée sur
+// les mêmes signaux que le contrôle du planning.
+export function useMarketCompliance(offers: PendingShiftOffer[]) {
+  const withCandidates = offers.filter((o) => o.candidates.length > 0);
+  return useQueries({
+    queries: withCandidates.map((o) => {
+      const userIds = o.candidates.map((c) => c.userId);
+      return {
+        queryKey: queryKeys.compliancePreview(o.shiftId, userIds),
+        queryFn: () => apiClient.previewCompliance(o.shiftId, userIds),
+      };
+    }),
+    combine: (results) => {
+      const byShift = new Map<string, Record<string, ComplianceViolation[]>>();
+      results.forEach((r, i) => {
+        if (r.data) byShift.set(withCandidates[i].shiftId, r.data);
+      });
+      return byShift;
+    },
   });
 }
 

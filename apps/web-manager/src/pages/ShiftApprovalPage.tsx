@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Check, Megaphone, Users, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
-import type { PendingShiftOffer, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
+import type { ComplianceViolation, PendingShiftOffer, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
-import { queryKeys, usePendingOffers, useSiteScope, useUsers } from '../lib/queries';
+import { queryKeys, useMarketCompliance, usePendingOffers, useSiteScope, useUsers } from '../lib/queries';
+import { ComplianceBadge } from '../components/ComplianceBadge';
 import { Dialog } from '../components/Dialog';
 import { MarketProposalDialog, marketScopeLabel } from '../components/MarketProposalDialog';
 import { durationMinutes, formatDurationLabel } from '../lib/date';
@@ -36,6 +37,16 @@ export function ShiftApprovalPage() {
   // Candidat sélectionné dans le menu déroulant, par offre — par défaut le
   // premier candidat s'il y en a.
   const [selectedCandidate, setSelectedCandidate] = useState<Record<string, string>>({});
+  // Alertes de conformité de chaque candidat s'il obtenait le shift
+  // (décision #39 — avertissement, jamais bloquant).
+  const marketCompliance = useMarketCompliance(offers);
+  const alertsFor = (offer: PendingShiftOffer, userId: string) => marketCompliance.get(offer.shiftId)?.[userId] ?? [];
+  // Validation en attente d'une confirmation « Valider quand même ».
+  const [pendingApproval, setPendingApproval] = useState<{
+    offer: PendingShiftOffer;
+    userId: string;
+    alerts: ComplianceViolation[];
+  } | null>(null);
   // Shift ouvert dont on modifie le public (MarketProposalDialog).
   const [marketTarget, setMarketTarget] = useState<Shift | null>(null);
 
@@ -62,11 +73,42 @@ export function ShiftApprovalPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.shifts }),
     ]);
 
+  // Le candidat choisi créerait des alertes : on les montre d'abord. Si le
+  // contrôle n'est pas encore chargé, on l'attend plutôt que de valider à
+  // l'aveugle.
   const approve = async (offer: PendingShiftOffer) => {
     const userId = selectedCandidate[offer.id];
     if (!userId) return;
     setBusyId(offer.id);
+    let alerts = marketCompliance.get(offer.shiftId)?.[userId];
+    if (!alerts) {
+      const userIds = offer.candidates.map((c) => c.userId);
+      const preview = await queryClient
+        .fetchQuery({
+          queryKey: queryKeys.compliancePreview(offer.shiftId, userIds),
+          queryFn: () => apiClient.previewCompliance(offer.shiftId, userIds),
+        })
+        .catch(() => null);
+      alerts = preview?.[userId] ?? [];
+    }
+    if (alerts.length > 0) {
+      setBusyId(null);
+      setPendingApproval({ offer, userId, alerts });
+      return;
+    }
+    await confirmApprove(offer, userId, []);
+  };
+
+  const confirmApprove = async (offer: PendingShiftOffer, userId: string, acknowledged: ComplianceViolation[]) => {
+    setBusyId(offer.id);
     try {
+      // Validé malgré des alertes : tracé dans l'AuditLog (au mieux, comme la
+      // publication — une trace ratée n'empêche pas de valider).
+      if (acknowledged.length > 0) {
+        await apiClient
+          .acknowledgeCompliance({ shiftIds: [offer.shiftId], violations: acknowledged, context: 'market_approval' })
+          .catch(() => {});
+      }
       await apiClient.approveMarketEntry(offer, userId);
       await load();
     } catch (err) {
@@ -74,7 +116,7 @@ export function ShiftApprovalPage() {
       // shift qui chevauche celui-ci dans le temps, ou s'est déclaré
       // indisponible — sans ce catch, l'erreur passait inaperçue et le
       // bouton semblait ne rien faire pour la ligne.
-      setErrorMessage(err instanceof ApiError ? err.message : "Impossible de valider cet échange");
+      setErrorMessage(err instanceof ApiError ? err.message : 'Impossible de valider ce candidat');
     } finally {
       setBusyId(null);
     }
@@ -118,17 +160,21 @@ export function ShiftApprovalPage() {
 
   const candidateCell = (offer: PendingShiftOffer) =>
     offer.candidates.length > 0 ? (
-      <select
-        style={styles.select}
-        value={selectedCandidate[offer.id] ?? ''}
-        onChange={(e) => setSelectedCandidate((prev) => ({ ...prev, [offer.id]: e.target.value }))}
-      >
-        {offer.candidates.map((c) => (
-          <option key={c.id} value={c.userId}>
-            {userName(c.userId)}
-          </option>
-        ))}
-      </select>
+      <span style={styles.candidate}>
+        <select
+          style={styles.select}
+          value={selectedCandidate[offer.id] ?? ''}
+          onChange={(e) => setSelectedCandidate((prev) => ({ ...prev, [offer.id]: e.target.value }))}
+        >
+          {offer.candidates.map((c) => (
+            <option key={c.id} value={c.userId}>
+              {userName(c.userId)}
+              {alertsFor(offer, c.userId).length > 0 ? ' ⚠' : ''}
+            </option>
+          ))}
+        </select>
+        <ComplianceBadge violations={alertsFor(offer, selectedCandidate[offer.id] ?? '')} />
+      </span>
     ) : (
       <span style={styles.noCandidate}>Aucun candidat pour l'instant</span>
     );
@@ -281,6 +327,33 @@ export function ShiftApprovalPage() {
       />
 
       <Dialog
+        open={pendingApproval !== null}
+        variant="warning"
+        title="Alertes de conformité"
+        message={
+          pendingApproval
+            ? `Donner ce shift à ${userName(pendingApproval.userId)} déclencherait ces alertes (droit du travail) :`
+            : ''
+        }
+        confirmLabel="Valider quand même"
+        cancelLabel="Annuler"
+        onClose={() => setPendingApproval(null)}
+        onConfirm={() => {
+          if (!pendingApproval) return;
+          const { offer, userId, alerts } = pendingApproval;
+          setPendingApproval(null);
+          void confirmApprove(offer, userId, alerts);
+        }}
+      >
+        <ul style={styles.alertList}>
+          {[...new Set(pendingApproval?.alerts.map((v) => v.message) ?? [])].map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
+        <p style={styles.alertHint}>Ce n'est pas bloquant ; une validation malgré ces alertes est tracée.</p>
+      </Dialog>
+
+      <Dialog
         open={errorMessage !== null}
         variant="warning"
         title="Action impossible"
@@ -315,6 +388,17 @@ const styles: Record<string, React.CSSProperties> = {
   empty: { fontSize: typography.sizes.sm, color: colors.textSecondary, fontStyle: 'italic', margin: 0 },
   shiftMain: { display: 'block', fontWeight: 600, textTransform: 'capitalize' },
   shiftSub: { display: 'block', fontSize: typography.sizes.xs, color: colors.textSecondary, marginTop: 2 },
+  candidate: { display: 'inline-flex', alignItems: 'center', gap: spacing.xs },
+  alertList: {
+    textAlign: 'left',
+    margin: `0 0 ${spacing.sm}px`,
+    padding: `${spacing.sm}px ${spacing.sm}px ${spacing.sm}px ${spacing.xl}px`,
+    borderRadius: radius.md,
+    backgroundColor: '#FEF3C7',
+    color: '#78350F',
+    fontSize: typography.sizes.sm,
+  },
+  alertHint: { fontSize: typography.sizes.xs, color: colors.textSecondary, margin: `0 0 ${spacing.md}px` },
   audienceButton: {
     display: 'inline-flex',
     alignItems: 'center',

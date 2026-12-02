@@ -5,7 +5,7 @@ describe('ComplianceService', () => {
   let prisma: {
     shiftAssignment: { findMany: jest.Mock };
     user: { findMany: jest.Mock; count: jest.Mock };
-    shift: { count: jest.Mock };
+    shift: { count: jest.Mock; findFirst: jest.Mock };
     auditLog: { create: jest.Mock };
   };
   let service: ComplianceService;
@@ -16,7 +16,7 @@ describe('ComplianceService', () => {
     prisma = {
       shiftAssignment: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn() },
-      shift: { count: jest.fn() },
+      shift: { count: jest.fn(), findFirst: jest.fn() },
       auditLog: { create: jest.fn() },
     };
     service = new ComplianceService(prisma as never);
@@ -85,6 +85,55 @@ describe('ComplianceService', () => {
         actorId: 'manager-1',
         action: 'compliance_warnings_acknowledged',
       }),
+    });
+  });
+
+  describe('preview (Shift market)', () => {
+    const site = { timezone: 'Europe/Brussels', jointCommittee: '201', company: { jointCommittee: null } };
+    // Mercredi 18 novembre 2026, 06:00–10:00 à Bruxelles.
+    const target = { id: 'target', startsAt: new Date('2026-11-18T05:00:00Z'), endsAt: new Date('2026-11-18T09:00:00Z'), site };
+
+    it("never previews a shift or employees of another company", async () => {
+      prisma.shift.findFirst.mockResolvedValue(null);
+      await expect(service.preview('company-a', { shiftId: 'other', userIds: ['u1'] })).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(prisma.shift.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'other', site: { companyId: 'company-a' } } }),
+      );
+
+      prisma.shift.findFirst.mockResolvedValue(target);
+      await service.preview('company-a', { shiftId: 'target', userIds: ['u1'] });
+      expect(prisma.user.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['u1'] }, companyId: 'company-a' } }),
+      );
+    });
+
+    it('returns, per candidate, only the alerts this shift would cause', async () => {
+      prisma.shift.findFirst.mockResolvedValue(target);
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'tired', contractType: 'full_time', weeklyContractHours: null, birthDate: null },
+        { id: 'rested', contractType: 'full_time', weeklyContractHours: null, birthDate: null },
+      ]);
+      prisma.shiftAssignment.findMany.mockResolvedValue([
+        // La veille jusqu'à 22:00 : 8 h de repos seulement avant 06:00.
+        {
+          userId: 'tired',
+          shift: { id: 'eve', startsAt: new Date('2026-11-17T13:00:00Z'), endsAt: new Date('2026-11-17T21:00:00Z'), status: 'published', site },
+        },
+        // Une journée de 12 h la semaine précédente : sans lien avec ce shift.
+        {
+          userId: 'rested',
+          shift: { id: 'long', startsAt: new Date('2026-11-12T06:00:00Z'), endsAt: new Date('2026-11-12T18:00:00Z'), status: 'published', site },
+        },
+      ]);
+
+      const result = await service.preview('company-a', { shiftId: 'target', userIds: ['tired', 'rested'] });
+
+      expect(result.tired).toEqual([expect.objectContaining({ ruleId: 'daily_rest', shiftIds: ['eve', 'target'] })]);
+      expect(result.rested).toEqual([]);
+      // Le shift lui-même n'est jamais rechargé comme assignation existante.
+      expect(prisma.shiftAssignment.findMany.mock.calls[0][0].where.shiftId).toEqual({ not: 'target' });
     });
   });
 });

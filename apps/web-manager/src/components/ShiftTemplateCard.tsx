@@ -7,11 +7,11 @@ import { DRAG_CURSOR, DRAG_CURSOR_ACTIVE } from '../lib/cursors';
 import { durationMinutesFromTimeRange, formatDurationLabel } from '../lib/date';
 import type { ShiftTemplate } from '../lib/shiftTemplates';
 
-type Props = { template: ShiftTemplate; onDelete: (id: string) => void };
+type Props = { template: ShiftTemplate; onDelete: (id: string) => void; hint?: string };
 
 // Carte "sans date" glissée depuis la bibliothèque de modèles vers une
 // cellule de la grille (PlanningPage) pour y créer un vrai shift daté.
-export function ShiftTemplateCard({ template, onDelete }: Props) {
+export function ShiftTemplateCard({ template, onDelete, hint }: Props) {
   const [isPressed, setIsPressed] = useState(false);
   // Couleur attribuée une fois à la création du modèle (voir
   // nextAvailablePaletteIndex) — jamais dérivée d'un hash de l'id, pour
@@ -57,7 +57,7 @@ export function ShiftTemplateCard({ template, onDelete }: Props) {
         onPointerUp={() => setIsPressed(false)}
         onPointerCancel={() => setIsPressed(false)}
         style={{ ...styles.dragHandle, cursor: squeezed ? DRAG_CURSOR_ACTIVE : DRAG_CURSOR }}
-        title="Glisser sur le planning pour créer ce shift à une date"
+        title={hint ?? 'Glisser sur le planning pour créer ce shift à une date'}
       >
         <span style={{ ...styles.time, color: palette.text }}>
           {template.startTime} - {template.endTime}

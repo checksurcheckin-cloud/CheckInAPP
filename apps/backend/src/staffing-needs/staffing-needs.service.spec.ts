@@ -111,4 +111,20 @@ describe('StaffingNeedsService', () => {
     });
     expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'staffing-needs:changed');
   });
+
+  it('merges the same slot given twice into one line with the counts added', async () => {
+    await service.setDate('company-a', 'site-1', '2026-12-24', [
+      { startTime: '14:00', endTime: '22:00', roleNeeded: null, count: 1 },
+      { startTime: '09:00', endTime: '17:00', roleNeeded: 'Caisse', count: 1 },
+      { startTime: '09:00', endTime: '17:00', roleNeeded: ' Caisse ', count: 2 },
+      { startTime: '09:00', endTime: '17:00', roleNeeded: null, count: 1 },
+    ]);
+    expect(prisma.staffingNeed.createMany).toHaveBeenCalledWith({
+      data: [
+        { startTime: '09:00', endTime: '17:00', roleNeeded: 'Caisse', count: 3, siteId: 'site-1', specificDate: D('2026-12-24') },
+        { startTime: '09:00', endTime: '17:00', roleNeeded: null, count: 1, siteId: 'site-1', specificDate: D('2026-12-24') },
+        { startTime: '14:00', endTime: '22:00', roleNeeded: null, count: 1, siteId: 'site-1', specificDate: D('2026-12-24') },
+      ],
+    });
+  });
 });

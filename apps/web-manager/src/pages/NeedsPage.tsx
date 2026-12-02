@@ -1,12 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, Plus, Save, Trash2, X } from 'lucide-react';
+import { Plus, Save, Trash2, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Site, StaffingNeedLine } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, useCompany, useSiteScope, useSiteStaffingNeeds } from '../lib/queries';
 import { SiteSelect } from '../components/SiteSelect';
+import { NeedsCalendar, type NeedDrafts } from '../components/NeedsCalendar';
+import { mergeNeedLines } from '../lib/needs';
 import { WEEKDAY_LABELS_FR, durationMinutesFromTimeRange, formatDurationLabel } from '../lib/date';
 
 const NO_SITES: Site[] = [];
@@ -16,11 +18,6 @@ function sameLines(a: StaffingNeedLine[], b: StaffingNeedLine[]) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-function weekdayOf(date: string) {
-  const [y, m, d] = date.split('-').map(Number);
-  return (new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay() + 6) % 7;
-}
-
 function dateLabel(date: string) {
   return new Date(`${date}T12:00:00`).toLocaleDateString('fr-BE', {
     weekday: 'long',
@@ -28,11 +25,6 @@ function dateLabel(date: string) {
     month: 'long',
     year: 'numeric',
   });
-}
-
-function todayISO() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 // Besoins journaliers en personnel (admin uniquement, décision #40) : une
@@ -47,39 +39,37 @@ export function NeedsPage() {
   const company = useCompany().data;
   const needsQuery = useSiteStaffingNeeds(siteId);
   const needs = needsQuery.data;
-  const [newDate, setNewDate] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  // Exceptions modifiées dans le calendrier, pas encore enregistrées.
+  const [drafts, setDrafts] = useState<NeedDrafts>(() => new Map());
+  const [editing, setEditing] = useState<{ date: string; lines: StaffingNeedLine[]; isException: boolean } | null>(null);
 
   useEffect(() => {
     if (!siteId && sites.length > 0) setSiteId(sites[0].id);
   }, [siteId, sites]);
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.staffingNeeds });
+  useEffect(() => {
+    if (drafts.size === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [drafts]);
 
-  const addException = async () => {
-    if (!siteId || !newDate || !needs) return;
-    setError(null);
-    // Part de la semaine type de ce jour-là, à ajuster ensuite.
-    const base = needs.weekly.find((d) => d.dayOfWeek === weekdayOf(newDate))?.needs ?? [];
-    try {
-      await apiClient.setDateStaffingNeeds(siteId, newDate, base);
-      setNewDate('');
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'ajouter l'exception");
-    }
+  const changeSite = (id: string | null) => {
+    if (drafts.size > 0 && !window.confirm('Des exceptions ne sont pas enregistrées. Changer de magasin les abandonne.')) return;
+    setDrafts(new Map());
+    setSiteId(id);
   };
 
-  const upcomingDates = useMemo(() => {
-    const today = todayISO();
-    return (needs?.dates ?? []).filter((d) => d.date >= today);
-  }, [needs]);
+  const setDraft = (date: string, lines: StaffingNeedLine[] | null) =>
+    setDrafts((current) => new Map(current).set(date, lines));
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.staffingNeeds });
 
   return (
     <div>
       <div style={styles.headerRow}>
         <h1 style={{ ...styles.title, marginBottom: 0 }}>Besoins</h1>
-        <SiteSelect sites={sites} value={siteId} onChange={setSiteId} />
+        <SiteSelect sites={sites} value={siteId} onChange={changeSite} />
       </div>
 
       <p style={styles.intro}>
@@ -114,56 +104,52 @@ export function NeedsPage() {
             ))}
           </div>
 
-          <h2 style={{ ...styles.sectionTitle, marginTop: spacing.xl }}>Exceptions</h2>
+          <h2 style={{ ...styles.sectionTitle, marginTop: spacing.xl }}>Calendrier des exceptions</h2>
           <p style={styles.hint}>
-            Une date précise (jour férié, événement, inventaire…) qui remplace la semaine type. Sans aucun besoin, le
-            magasin est considéré comme fermé ce jour-là.
+            Chaque date affiche les besoins de la semaine type. Glissez une carte sur une date pour y ajouter un besoin
+            exceptionnel (jour férié, événement, inventaire…) ; la croix retire un besoin pour cette date seulement.
+            Sans aucun besoin, le magasin est considéré comme fermé ce jour-là. Rien n'est appliqué avant
+            « Enregistrer ».
           </p>
-          <div style={styles.addException}>
-            <input
-              type="date"
-              style={styles.input}
-              value={newDate}
-              min={todayISO()}
-              onChange={(e) => setNewDate(e.target.value)}
-            />
-            <button
-              className="btn"
-              style={styles.secondaryButton}
-              disabled={!newDate || upcomingDates.some((d) => d.date === newDate)}
-              onClick={() => void addException()}
-            >
-              <CalendarPlus size={15} strokeWidth={2.25} />
-              Ajouter une exception
-            </button>
-            {error ? <span style={styles.error}>{error}</span> : null}
-          </div>
-          {upcomingDates.length === 0 ? (
-            <p style={styles.muted}>Aucune exception à venir.</p>
-          ) : (
-            <div style={styles.dayGrid}>
-              {upcomingDates.map((d) => (
-                <NeedsCard
-                  key={`${siteId}-${d.date}`}
-                  title={dateLabel(d.date)}
-                  lines={d.needs}
-                  emptyLabel="Fermé — aucun besoin ce jour-là"
-                  onSave={async (lines) => {
-                    await apiClient.setDateStaffingNeeds(siteId, d.date, lines);
-                    await refresh();
-                  }}
-                  onRemove={async () => {
-                    await apiClient.clearDateStaffingNeeds(siteId, d.date);
-                    await refresh();
-                  }}
-                />
-              ))}
-            </div>
-          )}
+          <NeedsCalendar
+            siteId={siteId}
+            needs={needs}
+            drafts={drafts}
+            onDraftsChange={setDrafts}
+            onEditDate={(date, lines, isException) => setEditing({ date, lines, isException })}
+          />
         </>
       ) : (
         <p style={styles.muted}>Impossible de charger les besoins de ce magasin.</p>
       )}
+
+      {editing && siteId ? (
+        <div style={styles.overlay} onClick={() => setEditing(null)}>
+          <div style={styles.editor} onClick={(e) => e.stopPropagation()}>
+            <NeedsCard
+              title={dateLabel(editing.date)}
+              lines={editing.lines}
+              emptyLabel="Fermé — aucun besoin ce jour-là"
+              saveLabel="Appliquer"
+              onSave={async (lines) => {
+                setDraft(editing.date, lines);
+                setEditing(null);
+              }}
+              onRemove={
+                editing.isException
+                  ? async () => {
+                      setDraft(editing.date, null);
+                      setEditing(null);
+                    }
+                  : undefined
+              }
+            />
+            <button className="btn" style={{ ...styles.secondaryButton, alignSelf: 'flex-end' }} onClick={() => setEditing(null)}>
+              Fermer
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -174,12 +160,14 @@ function NeedsCard({
   title,
   lines,
   emptyLabel = 'Aucun besoin',
+  saveLabel = 'Enregistrer',
   onSave,
   onRemove,
 }: {
   title: string;
   lines: StaffingNeedLine[];
   emptyLabel?: string;
+  saveLabel?: string;
   onSave: (lines: StaffingNeedLine[]) => Promise<void>;
   // Exception : la retirer remet la date sur la semaine type.
   onRemove?: () => Promise<void>;
@@ -207,7 +195,10 @@ function NeedsCard({
     }
     setIsSaving(true);
     try {
-      await onSave(draft.map((l) => ({ ...l, roleNeeded: l.roleNeeded?.trim() || null })));
+      // Le même créneau ajouté deux fois devient une ligne « 2 × ».
+      const merged = mergeNeedLines(draft);
+      setDraft(merged);
+      await onSave(merged);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
     } finally {
@@ -292,7 +283,7 @@ function NeedsCard({
             </button>
             <button className="btn btn-gradient" style={styles.saveButton} onClick={() => void save()} disabled={isSaving}>
               <Save size={13} strokeWidth={2.25} />
-              {isSaving ? 'Enregistrement…' : 'Enregistrer'}
+              {isSaving ? 'Enregistrement…' : saveLabel}
             </button>
           </>
         ) : null}
@@ -375,6 +366,17 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: typography.sizes.sm,
     cursor: 'pointer',
   },
+  overlay: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+    padding: spacing.md,
+  },
+  editor: { width: 560, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: spacing.sm },
   addException: { display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, flexWrap: 'wrap' },
   secondaryButton: {
     display: 'flex',

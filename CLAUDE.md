@@ -1029,7 +1029,22 @@ Cible : PME de 20-100 employés par site.
       lundi = 0) et des **exceptions** à une date (`StaffingNeedDate` marque
       la date, `StaffingNeed.specificDate` ses lignes ; exception vide = jour
       fermé). L'exception remplace entièrement la semaine type pour cette
-      date. Une ligne = « N personnes de HH:mm à HH:mm, rôle X », heures
+      date. Les exceptions se gèrent dans un **calendrier mensuel**
+      (`NeedsCalendar`) qui affiche déjà les besoins de la semaine type de
+      chaque date (en discret ; ce qui diffère de la semaine type ressort en
+      bleu, étiquette « Exception ») : on y glisse une carte d'horaire (même
+      bibliothèque de modèles `ShiftTemplate` que le planning, décision #13)
+      pour ajouter un besoin — une personne de plus si le même créneau existe
+      déjà —, la croix retire un besoin pour cette date seulement, le crayon
+      ouvre l'éditeur complet, la flèche revient à la semaine type. Le premier
+      changement d'une date crée son exception à partir de la semaine type.
+      Ces changements restent un **brouillon** (affiché tout de suite, date
+      marquée d'un point orange) jusqu'au bouton « Enregistrer » de la barre,
+      qui envoie chaque date modifiée ; « Annuler » les abandonne, quitter la
+      page ou changer de magasin demande confirmation. Dates passées en
+      lecture seule. Une ligne = « N personnes de HH:mm à HH:mm, rôle X » — le même
+      créneau (heures + rôle) donné deux fois pour un jour fusionne en une
+      ligne « 2 × » (`cleanLines` backend, `mergeNeedLines` web), heures
       locales du site (fin < début = nuit). Chaque jour s'édite en brouillon
       et s'enregistre d'un coup (`PUT /staffing-needs/weekly`,
       `PUT|DELETE /staffing-needs/dates/:date`, admin) ; événement

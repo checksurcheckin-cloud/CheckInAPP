@@ -74,11 +74,20 @@ function dateOnly(date: string): Date {
   return new Date(`${date}T00:00:00Z`);
 }
 
+const MAX_COUNT = 50;
+
+// Le même créneau (heures + rôle) donné plusieurs fois pour un jour devient
+// une seule ligne dont on additionne les personnes (« 2 × 09:00–17:00 »).
 function cleanLines(lines: NeedLineDto[]) {
-  return lines.map((l) => {
+  const merged: NeedLine[] = [];
+  for (const l of lines) {
     if (l.startTime === l.endTime) throw new BadRequestException('Début et fin identiques');
-    return { startTime: l.startTime, endTime: l.endTime, roleNeeded: l.roleNeeded?.trim() || null, count: l.count };
-  });
+    const line = { startTime: l.startTime, endTime: l.endTime, roleNeeded: l.roleNeeded?.trim() || null, count: l.count };
+    const same = merged.find((m) => sameNeed(m, line));
+    if (same) same.count = Math.min(MAX_COUNT, same.count + line.count);
+    else merged.push(line);
+  }
+  return merged.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime));
 }
 
 // Besoins journaliers en personnel (page Besoins, admin) et contrôle des

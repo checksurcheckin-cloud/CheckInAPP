@@ -15,7 +15,8 @@ import { TeamPage } from './pages/TeamPage'; // gestion des employés, badges, P
 import { SettingsPage } from './pages/SettingsPage'; // réglages entreprise (ex: pointage GPS)
 import { SitesPage } from './pages/SitesPage'; // gestion des lieux de travail (adresse -> coordonnées)
 import { NeedsPage } from './pages/NeedsPage';
-import { AbsencesPage } from './pages/AbsencesPage'; // maladies, congés (décision #42) // besoins journaliers en personnel (admin)
+import { AbsencesPage } from './pages/AbsencesPage'; // maladies, congés (décision #42)
+import { PayCodesPage } from './pages/PayCodesPage'; // codes de paie (admin, décision #43) // besoins journaliers en personnel (admin)
 
 /**
  * App web réservée aux managers/admins. C'est le SEUL endroit de tout le
@@ -78,6 +79,7 @@ function RootRoutes() {
             <Route path="/needs" element={<NeedsPage />} />
             <Route path="/sites" element={<SitesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/pay-codes" element={<PayCodesPage />} />
           </>
         ) : null}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />

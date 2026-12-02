@@ -120,6 +120,69 @@ export interface AbsenceAffectedShift {
   roleNeeded: string | null;
 }
 
+// Codes de paie (décision #43) : codes de prestation CheckIn et leur
+// correspondance chez le secrétariat social de l'entreprise.
+export type PayCodeFamily = 'worked' | 'supplement' | 'absence';
+
+export type PayCodeUnit = 'hours' | 'days' | 'hours_or_days';
+// 'all' = toutes les catégories ; sinon surcharge pour une catégorie.
+export type PayCodeStatus = 'all' | 'blue_collar' | 'white_collar' | 'student' | 'flexi_job';
+export type PayCodeExportUnit = 'hours_decimal' | 'hours_hhmm' | 'days';
+
+export interface PayCodeDefinition {
+  code: string;
+  family: PayCodeFamily;
+  label: string;
+  unit: PayCodeUnit;
+  source: string;
+  // Rubrique à chercher chez le secrétariat social.
+  mappingHint: string;
+  proof?: string;
+  requiresReason?: boolean;
+  jointCommittee?: string;
+  absenceType?: AbsenceType;
+}
+
+export interface PayCodeMapping {
+  code: string;
+  status: PayCodeStatus;
+  externalCode: string;
+  externalLabel: string | null;
+  exportUnit: PayCodeExportUnit;
+  updatedAt: string;
+}
+
+export interface PayCodesSettings {
+  catalog: PayCodeDefinition[];
+  mappings: PayCodeMapping[];
+  // Import par IA disponible sur ce serveur (clé configurée).
+  aiAvailable: boolean;
+}
+
+export interface SavePayCodesPayload {
+  mappings: {
+    code: string;
+    status?: PayCodeStatus;
+    externalCode: string;
+    externalLabel?: string | null;
+    exportUnit?: PayCodeExportUnit;
+  }[];
+  aiVerified?: boolean;
+}
+
+export type PayCodeConfidence = 'high' | 'medium' | 'low' | 'none';
+
+export interface PayCodeSuggestionResult {
+  suggestions: {
+    code: string;
+    externalCode: string | null;
+    externalLabel: string | null;
+    confidence: PayCodeConfidence;
+    reason: string;
+  }[];
+  unusedExternalCodes: { code: string; label: string | null }[];
+}
+
 // Tableau de bord d'accueil de web-manager (GET /dashboard).
 export interface DashboardPerson {
   userId: string;
@@ -225,12 +288,17 @@ export interface User {
   siteId?: string | null;
   // Contrat — contrôles de conformité du planning (null = non renseigné).
   contractType?: ContractType | null;
+  // Codes de paie (décision #43) : ouvrier / employé, matricule chez le
+  // secrétariat social.
+  payrollStatus?: PayrollStatus | null;
+  externalPayrollId?: string | null;
   weeklyContractHours?: number | null;
   birthDate?: string | null; // "YYYY-MM-DD…"
   // pas de pinCodeHash exposé côté client par défaut
 }
 
 export type ContractType = 'full_time' | 'part_time' | 'student' | 'flexi_job';
+export type PayrollStatus = 'blue_collar' | 'white_collar';
 
 // ---- Conformité du planning au droit du travail belge (GET /compliance) ----
 // Avertissements, jamais bloquants. `error` = interdit sans dérogation

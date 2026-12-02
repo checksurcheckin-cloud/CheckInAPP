@@ -31,6 +31,13 @@ enum PlanningMode {
   needs
 }
 
+// Catégorie de travailleur pour le secrétariat social (codes de paie,
+// décision #43) — étudiant et flexi-job viennent du type de contrat.
+enum PayrollStatus {
+  blue_collar
+  white_collar
+}
+
 enum ContractType {
   full_time
   part_time
@@ -154,6 +161,7 @@ model Company {
   users     User[]
   auditLogs AuditLog[]
   absences  Absence[]
+  payCodeMappings PayCodeMapping[]
   subscription Subscription?
 
   @@map("companies")
@@ -234,6 +242,10 @@ model User {
   // null = non renseigné : le contrôle le signale au lieu de deviner.
   contractType        ContractType? @map("contract_type")
   weeklyContractHours Float?        @map("weekly_contract_hours")
+  // Ouvrier / employé (codes de paie par statut) et identifiant de
+  // l'employé chez le secrétariat social (matricule, export de paie).
+  payrollStatus       PayrollStatus? @map("payroll_status")
+  externalPayrollId   String?       @map("external_payroll_id")
   // Pour les règles des moins de 18 ans (nuit, repos, durées).
   birthDate           DateTime?     @db.Date @map("birth_date")
   createdAt    DateTime   @default(now()) @map("created_at")
@@ -471,6 +483,29 @@ model Absence {
   @@index([companyId, startDate])
   @@index([userId, startDate])
   @@map("absences")
+}
+
+// Correspondance d'un code de prestation CheckIn (pay-code-catalog.ts)
+// avec le code du secrétariat social de l'entreprise (décision #43). Saisi
+// par l'admin, éventuellement pré-rempli par l'IA depuis un document du
+// secrétariat — jamais enregistré sans sa validation.
+model PayCodeMapping {
+  id            String   @id @default(uuid())
+  companyId     String   @map("company_id")
+  company       Company  @relation(fields: [companyId], references: [id])
+  code          String
+  // 'all' = toutes les catégories de travailleurs ; sinon surcharge pour
+  // blue_collar (ouvrier), white_collar (employé), student ou flexi_job.
+  status        String   @default("all")
+  externalCode  String   @map("external_code")
+  externalLabel String?  @map("external_label")
+  // hours_decimal (7.50), hours_hhmm (7:30) ou days.
+  exportUnit    String   @map("export_unit")
+  updatedBy     String   @map("updated_by")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, code, status])
+  @@map("pay_code_mappings")
 }
 
 // Adresse push Expo d'un téléphone connecté (checkin-mobile, compilé avec

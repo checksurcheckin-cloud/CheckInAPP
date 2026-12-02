@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
-import type { ContractType, User } from '@horaires/shared-types';
-import { CONTRACT_LABELS, ContractPayload, dialogStyles as styles } from './ContractDialog';
+import type { ContractType, PayrollStatus, User } from '@horaires/shared-types';
+import { CONTRACT_LABELS, ContractPayload, PAYROLL_STATUS_LABELS, dialogStyles as styles } from './ContractDialog';
 
 type Props = {
   open: boolean;
@@ -35,7 +35,22 @@ const CONTRACT_ALIASES: Record<string, ContractType> = {
   'flexi-job': 'flexi_job',
 };
 
-const EXAMPLE = 'email;contrat;heures;naissance\nsophie@exemple.be;temps partiel;20;14/05/2001\nnabil@exemple.be;etudiant;;2007-09-30';
+const PAYROLL_STATUS_ALIASES: Record<string, PayrollStatus> = {
+  ouvrier: 'blue_collar',
+  ouvriere: 'blue_collar',
+  ouvrière: 'blue_collar',
+  blue_collar: 'blue_collar',
+  arbeider: 'blue_collar',
+  employe: 'white_collar',
+  employé: 'white_collar',
+  employee: 'white_collar',
+  employée: 'white_collar',
+  white_collar: 'white_collar',
+  bediende: 'white_collar',
+};
+
+const EXAMPLE =
+  'email;contrat;heures;naissance;statut;matricule\nsophie@exemple.be;temps partiel;20;14/05/2001;employé;000123\nnabil@exemple.be;etudiant;;2007-09-30;ouvrier;000456';
 
 // "YYYY-MM-DD" ou "JJ/MM/AAAA" -> "YYYY-MM-DD" (null si vide, undefined si invalide).
 function parseDate(value: string): string | null | undefined {
@@ -59,8 +74,12 @@ export function parseContractsCsv(text: string, users: User[], canManage: (u: Us
   const typeCol = col('contrat', 'contract', 'type', 'contracttype');
   const hoursCol = col('heures', 'hours', 'heures/semaine', 'weeklycontracthours');
   const birthCol = col('naissance', 'date de naissance', 'birthdate', 'birth_date');
+  const statusCol = col('statut', 'status', 'categorie', 'catégorie');
+  const payrollIdCol = col('matricule', 'matricule externe', 'payroll_id', 'externalpayrollid');
   const hasHeader = emailCol >= 0;
-  const idx = hasHeader ? { email: emailCol, type: typeCol, hours: hoursCol, birth: birthCol } : { email: 0, type: 1, hours: 2, birth: 3 };
+  const idx = hasHeader
+    ? { email: emailCol, type: typeCol, hours: hoursCol, birth: birthCol, status: statusCol, payrollId: payrollIdCol }
+    : { email: 0, type: 1, hours: 2, birth: 3, status: 4, payrollId: 5 };
   const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
 
   return lines.slice(hasHeader ? 1 : 0).map((line, i): ParsedRow => {
@@ -84,11 +103,25 @@ export function parseContractsCsv(text: string, users: User[], canManage: (u: Us
     const birthDate = idx.birth >= 0 ? parseDate(cells[idx.birth] ?? '') : null;
     if (birthDate === undefined) return { ok: false, line: lineNumber, email, reason: 'Date de naissance invalide' };
 
+    // Statut et matricule : seulement si la colonne existe (sinon non touchés).
+    const rawStatus = idx.status >= 0 && idx.status < cells.length ? (cells[idx.status] ?? '').trim().toLowerCase() : undefined;
+    const payrollStatus = rawStatus === undefined ? undefined : rawStatus === '' ? null : PAYROLL_STATUS_ALIASES[rawStatus];
+    if (payrollStatus === undefined && rawStatus) {
+      return { ok: false, line: lineNumber, email, reason: `Statut inconnu « ${rawStatus} » (ouvrier ou employé)` };
+    }
+    const rawPayrollId = idx.payrollId >= 0 && idx.payrollId < cells.length ? (cells[idx.payrollId] ?? '').trim() : undefined;
+
     return {
       ok: true,
       line: lineNumber,
       user,
-      payload: { contractType, weeklyContractHours: contractType === 'part_time' ? hours : null, birthDate },
+      payload: {
+        contractType,
+        weeklyContractHours: contractType === 'part_time' ? hours : null,
+        birthDate,
+        ...(rawStatus !== undefined ? { payrollStatus } : {}),
+        ...(rawPayrollId !== undefined ? { externalPayrollId: rawPayrollId.slice(0, 40) || null } : {}),
+      },
     };
   });
 }
@@ -134,7 +167,9 @@ export function ContractImportDialog({ open, users, canManage, onClose, onImport
           <h2 style={styles.title}>Importer les contrats</h2>
           <p style={styles.subtitle}>
             Fichier CSV avec les colonnes <strong>email</strong>, <strong>contrat</strong> (temps plein, temps partiel,
-            étudiant, flexi-job), <strong>heures</strong> (temps partiel) et <strong>naissance</strong> (JJ/MM/AAAA).
+            étudiant, flexi-job), <strong>heures</strong> (temps partiel), <strong>naissance</strong> (JJ/MM/AAAA) et,
+            pour la paie, <strong>statut</strong> (ouvrier, employé) et <strong>matricule</strong> chez le secrétariat
+            social.
             Les employés sont reconnus par leur email.
           </p>
         </div>
@@ -160,6 +195,8 @@ export function ContractImportDialog({ open, users, canManage, onClose, onImport
                     {r.payload.contractType ? CONTRACT_LABELS[r.payload.contractType] : 'Non renseigné'}
                     {r.payload.weeklyContractHours ? ` · ${r.payload.weeklyContractHours} h` : ''}
                     {r.payload.birthDate ? ` · né(e) le ${r.payload.birthDate.split('-').reverse().join('/')}` : ''}
+                    {r.payload.payrollStatus ? ` · ${PAYROLL_STATUS_LABELS[r.payload.payrollStatus]}` : ''}
+                    {r.payload.externalPayrollId ? ` · matricule ${r.payload.externalPayrollId}` : ''}
                   </span>
                 </div>
               ) : (

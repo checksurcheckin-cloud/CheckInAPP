@@ -25,6 +25,7 @@ export const queryKeys = {
     ['compliance', 'preview', shiftId, [...userIds].sort().join(',')] as const,
   dashboard: ['dashboard'] as const,
   absences: ['absences'] as const,
+  payCodes: ['pay-codes'] as const,
   absencesList: (params: Record<string, string | undefined>) => ['absences', 'list', params] as const,
   absenceShifts: (id: string) => ['absences', 'shifts', id] as const,
   dashboardForSite: (siteId: string) => ['dashboard', siteId] as const,
@@ -184,6 +185,7 @@ export function useCompany() {
 const INVALIDATIONS: Record<string, QueryKey[]> = {
   'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard, queryKeys.absences],
   'absences:changed': [queryKeys.absences, queryKeys.dashboard],
+  'pay-codes:changed': [queryKeys.payCodes],
   'availabilities:changed': [queryKeys.availabilities, queryKeys.dashboard],
   'time-entries:changed': [queryKeys.presence, queryKeys.dashboard],
   'settings:changed': [queryKeys.company, queryKeys.compliance, queryKeys.dashboard],

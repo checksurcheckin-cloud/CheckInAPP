@@ -32,6 +32,8 @@ const SAFE_USER_SELECT = {
   contractType: true,
   weeklyContractHours: true,
   birthDate: true,
+  payrollStatus: true,
+  externalPayrollId: true,
   // Magasins gérés (managers, décision #36) — vide = tous.
   managedSites: { select: { siteId: true } },
   createdAt: true,
@@ -249,6 +251,9 @@ export class UsersService implements OnApplicationBootstrap {
         contractType: dto.contractType,
         weeklyContractHours: dto.weeklyContractHours,
         birthDate: dto.birthDate === undefined ? undefined : dto.birthDate === null ? null : new Date(dto.birthDate),
+        payrollStatus: dto.payrollStatus,
+        externalPayrollId:
+          dto.externalPayrollId === undefined ? undefined : dto.externalPayrollId?.trim() || null,
       },
       select: SAFE_USER_SELECT,
     });

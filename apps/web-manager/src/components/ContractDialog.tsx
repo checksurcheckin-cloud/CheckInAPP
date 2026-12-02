@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
-import type { ContractType, User } from '@horaires/shared-types';
+import type { ContractType, PayrollStatus, User } from '@horaires/shared-types';
 
 export const CONTRACT_LABELS: Record<ContractType, string> = {
   full_time: 'Temps plein',
@@ -9,10 +9,18 @@ export const CONTRACT_LABELS: Record<ContractType, string> = {
   flexi_job: 'Flexi-job',
 };
 
+export const PAYROLL_STATUS_LABELS: Record<PayrollStatus, string> = {
+  blue_collar: 'Ouvrier',
+  white_collar: 'Employé',
+};
+
 export type ContractPayload = {
   contractType: ContractType | null;
   weeklyContractHours: number | null;
   birthDate: string | null;
+  // Absents d'un import CSV qui ne les contient pas : non modifiés.
+  payrollStatus?: PayrollStatus | null;
+  externalPayrollId?: string | null;
 };
 
 // Libellé court pour la colonne Contrat de la page Équipe.
@@ -35,6 +43,8 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
   const [contractType, setContractType] = useState<ContractType | ''>('');
   const [hours, setHours] = useState('');
   const [birthDate, setBirthDate] = useState('');
+  const [payrollStatus, setPayrollStatus] = useState<PayrollStatus | ''>('');
+  const [externalPayrollId, setExternalPayrollId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,6 +53,8 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
     setContractType(employee.contractType ?? '');
     setHours(employee.weeklyContractHours != null ? String(employee.weeklyContractHours) : '');
     setBirthDate(employee.birthDate ? employee.birthDate.slice(0, 10) : '');
+    setPayrollStatus(employee.payrollStatus ?? '');
+    setExternalPayrollId(employee.externalPayrollId ?? '');
     setError(null);
   }, [employee]);
 
@@ -61,6 +73,8 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
         contractType: contractType || null,
         weeklyContractHours: contractType === 'part_time' ? parsedHours : null,
         birthDate: birthDate || null,
+        payrollStatus: payrollStatus || null,
+        externalPayrollId: externalPayrollId.trim() || null,
       });
       onClose();
     } catch (err) {
@@ -76,7 +90,8 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
         <div>
           <h2 style={styles.title}>Contrat</h2>
           <p style={styles.subtitle}>
-            {employee.firstName} {employee.lastName} — sert uniquement à vérifier le planning avec le droit du travail.
+            {employee.firstName} {employee.lastName} — sert à vérifier le planning avec le droit du travail et à
+            préparer l'export de paie.
           </p>
         </div>
 
@@ -114,6 +129,34 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
           <input style={styles.input} type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
           <span style={styles.hint}>Pour les règles des moins de 18 ans (nuit, dimanche, durées, repos).</span>
         </label>
+
+        <div style={{ display: 'flex', gap: 12 }}>
+          <label style={{ ...styles.field, flex: 1 }}>
+            <span style={styles.label}>Statut (paie)</span>
+            <select
+              style={styles.input}
+              value={payrollStatus}
+              onChange={(e) => setPayrollStatus(e.target.value as PayrollStatus | '')}
+            >
+              <option value="">Non renseigné</option>
+              {(Object.keys(PAYROLL_STATUS_LABELS) as PayrollStatus[]).map((s) => (
+                <option key={s} value={s}>
+                  {PAYROLL_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label style={{ ...styles.field, flex: 1 }}>
+            <span style={styles.label}>Matricule secrétariat social</span>
+            <input
+              style={styles.input}
+              value={externalPayrollId}
+              maxLength={40}
+              placeholder="ex. 000123"
+              onChange={(e) => setExternalPayrollId(e.target.value)}
+            />
+          </label>
+        </div>
 
         {error ? <p style={styles.error}>{error}</p> : null}
 

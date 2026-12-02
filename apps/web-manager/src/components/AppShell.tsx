@@ -14,6 +14,7 @@ import {
   ClipboardList,
   LayoutDashboard,
   CalendarOff,
+  Receipt,
 } from 'lucide-react';
 import { colors, gradients, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
@@ -39,6 +40,7 @@ const NAV_ITEMS = [
   // site, et ne touche pas aux réglages de l'entreprise.
   { to: '/needs', label: 'Besoins', icon: ClipboardList, adminOnly: true },
   { to: '/sites', label: 'Sites', icon: MapPin, adminOnly: true },
+  { to: '/pay-codes', label: 'Codes de paie', icon: Receipt, adminOnly: true },
   { to: '/settings', label: 'Réglages', icon: Settings, adminOnly: true },
 ];
 

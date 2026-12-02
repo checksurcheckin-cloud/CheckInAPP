@@ -1198,6 +1198,62 @@ Cible : PME de 20-100 employés par site.
       demi-journées, export vers le secrétariat social.
     - Temps réel : `absences:changed`.
 
+43. **Codes de paie : CheckIn s'arrête aux prestations codées, jamais au
+    calcul de la paie** (brut, net, ONSS, précompte, Dimona = métier du
+    secrétariat social). Référence : spec « CheckIn — Codes de prestation &
+    modèle de données paie » (Claude Docs, 2 déc. 2026).
+    - **Codes CheckIn internes et stables** (`pay-codes/pay-code-catalog.ts`,
+      les 21 codes de la spec) : heures prestées (`PREST_NORM`,
+      `PREST_FORM`, `HCOMP`, `HS`, `HS_VOL`, `HS_HORECA` — CP 302), suppléments
+      qui s'ajoutent sans remplacer (`SUPP_NUIT`, `SUPP_DIM`, `SUPP_FERIE`,
+      `SUPP_SAM`), absences (`CONGE_LEGAL`, `CONGE_EXTRA`, `FERIE`,
+      `REPOS_COMP`, `MALADIE`, `ACC_TRAV`, `PETIT_CHOM`, `CONGE_NAISS`,
+      `CHOM_TEMP`, `ABS_NON_REM`, `ABS_INJ`). Chaque code porte son unité,
+      sa source, la rubrique à chercher chez le secrétariat, le justificatif,
+      « motif exporté » (`PETIT_CHOM`, `CHOM_TEMP`, `ABS_NON_REM`) et le lien
+      avec les types d'absence (décision #42 ; `training` = `PREST_FORM`,
+      une formation est prestée). `MALADIE` est unique : le secrétariat
+      décide salaire garanti ou mutuelle.
+    - **Correspondance par entreprise, saisie par l'employeur, jamais en dur
+      dans le code** (choix produit : aucune spec de secrétariat nécessaire
+      pour démarrer). Table `PayCodeMapping` (`companyId`, `code`, `status`,
+      `externalCode`, `externalLabel`, `exportUnit`, unique par entreprise +
+      code + statut) : `status` `all` par défaut, ou un code différent pour
+      ouvriers / employés / étudiants / flexi-jobs ; `exportUnit` heures
+      décimales (7,50), heures:minutes (7:30) ou jours — jamais de
+      conversion heures ↔ jours (400). Côté employé : `User.payrollStatus`
+      (ouvrier / employé ; étudiant et flexi viennent de `contractType`) et
+      `User.externalPayrollId` (matricule chez le secrétariat), dans la
+      fiche Contrat et l'import CSV des contrats (colonnes `statut`,
+      `matricule`).
+    - Page **Codes de paie** (`/pay-codes`, `PayCodesPage`, admin uniquement
+      comme les autres réglages, décision #37) ; `PUT /pay-codes` remplace
+      tout (code vide = non exporté), tracé dans l'`AuditLog`
+      (`pay_codes_updated`, avant / après).
+    - **Pré-remplissage par IA** (`POST /pay-codes/suggest`, PDF, CSV, TXT ou
+      image ; Excel refusé avec un message) : l'API Anthropic
+      (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` facultatif) lit le document du
+      secrétariat et propose, via un outil forcé (sortie JSON structurée),
+      le code général de chaque code CheckIn avec sa confiance (Sûr /
+      Probable / À vérifier / Non trouvé) et sa raison, plus les codes du
+      document non utilisés (dont ceux propres à une catégorie, à ajouter en
+      surcharge). **L'IA propose, l'admin valide** : rien n'est enregistré
+      par l'analyse, les lignes non sûres sont surlignées, et enregistrer des
+      propositions exige « J'ai vérifié chaque correspondance ». Garde-fous
+      (`sanitizeSuggestions`) : codes inconnus et doublons ignorés, code
+      introuvable tel quel dans un document texte = « À vérifier »,
+      document traité comme une donnée. Le document n'est ni stocké ni
+      journalisé (nom, taille, nombre de propositions — `pay_codes_ai_import`).
+      RGPD : Anthropic = sous-traitant à déclarer. Sans clé : saisie manuelle.
+    - **Pas encore fait (spec)** : prestations calculées et validées
+      (`work_entry` + audit, draft → validated), périodes de paie et clôture
+      (`pay_period`, réouverture tracée), anomalies bloquant la clôture,
+      export CSV générique (une ligne par salarié, jour et code, refusé si un
+      code utilisé n'a pas de correspondance) et sa trace (`payroll_export`,
+      hash). Écart à traiter : la spec veut un pointage brut jamais modifié,
+      or `TimeEntry` est aujourd'hui modifiable par un manager (`isEdited`,
+      `editReason`) — les corrections devraient passer dans une couche à part.
+
 ## Stack
 
 - Backend : NestJS + PostgreSQL + Prisma + Passport/JWT

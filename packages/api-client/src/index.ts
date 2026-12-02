@@ -29,6 +29,10 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  PayrollStatus,
+  PayCodesSettings,
+  PayCodeSuggestionResult,
+  SavePayCodesPayload,
   Absence,
   AbsenceAffectedShift,
   AbsenceStatus,
@@ -91,14 +95,17 @@ export class ApiClient {
     body?: unknown,
   ): Promise<T> {
     const token = this.getAccessToken?.();
+    // Envoi de fichier : le navigateur pose lui-même le Content-Type
+    // multipart (avec sa frontière).
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
 
     const res = await fetch(`${this.baseUrl}${path}`, {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
     });
 
     if (res.status === 401) {
@@ -339,12 +346,35 @@ export class ApiClient {
     return this.request<User>('PATCH', `/users/${userId}/managed-sites`, { siteIds });
   }
 
-  // Contrat (conformité du planning) ; null efface la valeur.
+  // Contrat (conformité du planning, codes de paie) ; null efface la valeur.
   updateUserContract(
     userId: string,
-    payload: { contractType?: ContractType | null; weeklyContractHours?: number | null; birthDate?: string | null },
+    payload: {
+      contractType?: ContractType | null;
+      weeklyContractHours?: number | null;
+      birthDate?: string | null;
+      payrollStatus?: PayrollStatus | null;
+      externalPayrollId?: string | null;
+    },
   ) {
     return this.request<User>('PATCH', `/users/${userId}/contract`, payload);
+  }
+
+  // ---- Codes de paie (admin, décision #43) ----
+  getPayCodes() {
+    return this.request<PayCodesSettings>('GET', '/pay-codes');
+  }
+
+  savePayCodes(payload: SavePayCodesPayload) {
+    return this.request<PayCodesSettings>('PUT', '/pay-codes', payload);
+  }
+
+  // Document du secrétariat social -> propositions de l'IA (rien n'est
+  // enregistré).
+  suggestPayCodes(file: File | Blob, fileName: string) {
+    const form = new FormData();
+    form.append('file', file, fileName);
+    return this.request<PayCodeSuggestionResult>('POST', '/pay-codes/suggest', form);
   }
 
   // ---- Absences (décision #42) ----

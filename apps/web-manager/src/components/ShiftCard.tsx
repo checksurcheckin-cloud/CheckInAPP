@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
 import { Copy, Lock, Megaphone, Send, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { ComplianceViolation, Shift } from '@horaires/shared-types';
@@ -61,7 +60,7 @@ export function ShiftCard({
   const locked = ended || readOnly;
   const [isPressed, setIsPressed] = useState(false);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `shift-${shift.id}`,
     data: { type: 'shift', shiftId: shift.id, startsAt: shift.startsAt, endsAt: shift.endsAt },
     disabled: locked,
@@ -75,7 +74,6 @@ export function ShiftCard({
   }, [isDragging]);
 
   const squeezed = isPressed || isDragging;
-  const translate = transform ? CSS.Translate.toString(transform) : '';
   const minutes = durationMinutes(shift.startsAt, shift.endsAt);
 
   return (
@@ -85,7 +83,10 @@ export function ShiftCard({
         ...styles.card,
         backgroundColor: palette.bg,
         border: isDraft ? `1.5px dashed ${colors.textSecondary}` : 'none',
-        transform: `${translate} scale(${squeezed ? 0.96 : 1})`.trim(),
+        // La carte reste à sa place pendant le glisser : seul l'aperçu
+        // (DragOverlay) suit la souris. La déplacer aussi faisait défiler la
+        // barre de cartes (overflow) et remonter les cartes voisines.
+        transform: `scale(${squeezed ? 0.96 : 1})`,
         transition: isDragging ? undefined : 'transform 0.15s ease',
         opacity: isDragging ? 0.4 : ended ? 0.6 : 1,
         boxShadow: isDragging ? shadows.md : 'none',

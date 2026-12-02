@@ -883,7 +883,7 @@ export function PlanningPage() {
 
       <DragOverlay>
         {activeDrag?.type === 'shift' ? (
-          <div style={{ ...styles.overlayChip, ...getShiftPalette(activeDrag.shiftId) }}>
+          <div style={{ ...styles.overlayChip, ...paletteStyle(getShiftPalette(activeDrag.shiftId)) }}>
             <strong>
               {new Date(activeDrag.startsAt).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' })}
               {' - '}
@@ -898,9 +898,11 @@ export function PlanningPage() {
               // Même couleur que la carte statique (paletteIndex stocké sur
               // le modèle), pas un hash de son id — sinon l'aperçu en train
               // d'être glissé changerait de teinte par rapport à sa carte.
-              ...shiftPalette[
-                (templates.find((t) => t.id === activeDrag.templateId)?.paletteIndex ?? 0) % shiftPalette.length
-              ],
+              ...paletteStyle(
+                shiftPalette[
+                  (templates.find((t) => t.id === activeDrag.templateId)?.paletteIndex ?? 0) % shiftPalette.length
+                ],
+              ),
             }}
           >
             <strong>
@@ -981,6 +983,11 @@ export function PlanningPage() {
       />
     </DndContext>
   );
+}
+
+// Une teinte de shiftPalette ({ bg, text }) en style CSS.
+function paletteStyle(palette: { bg: string; text: string }): React.CSSProperties {
+  return { backgroundColor: palette.bg, color: palette.text };
 }
 
 const styles: Record<string, React.CSSProperties> = {
@@ -1072,6 +1079,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: spacing.sm,
     flexWrap: 'nowrap',
     overflowX: 'auto',
+    overflowY: 'hidden',
     paddingBottom: spacing.xs,
   },
   templateSentinel: { height: 0 },

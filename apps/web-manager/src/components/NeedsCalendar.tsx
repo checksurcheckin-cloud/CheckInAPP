@@ -440,7 +440,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: typography.sizes.sm,
     cursor: 'pointer',
   },
-  templateRow: { display: 'flex', gap: spacing.sm, flexWrap: 'nowrap', overflowX: 'auto', paddingBottom: spacing.xs },
+  templateRow: { display: 'flex', gap: spacing.sm, flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden', paddingBottom: spacing.xs },
   emptyTemplates: { fontSize: typography.sizes.xs, color: colors.textSecondary, fontStyle: 'italic', margin: 0 },
   error: { color: colors.danger, fontSize: typography.sizes.sm, margin: `${spacing.xs}px 0 0` },
   monthNav: { display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, flexWrap: 'wrap' },

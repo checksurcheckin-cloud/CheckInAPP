@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
 import { X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows, shiftPalette } from '@horaires/ui-tokens';
 import { DRAG_CURSOR, DRAG_CURSOR_ACTIVE } from '../lib/cursors';
@@ -20,7 +19,7 @@ export function ShiftTemplateCard({ template, onDelete, hint }: Props) {
   const palette = shiftPalette[template.paletteIndex % shiftPalette.length];
   const minutes = durationMinutesFromTimeRange(template.startTime, template.endTime);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `template-${template.id}`,
     data: {
       type: 'template',
@@ -32,7 +31,6 @@ export function ShiftTemplateCard({ template, onDelete, hint }: Props) {
   });
 
   const squeezed = isPressed || isDragging;
-  const translate = transform ? CSS.Translate.toString(transform) : '';
 
   return (
     <div
@@ -40,7 +38,10 @@ export function ShiftTemplateCard({ template, onDelete, hint }: Props) {
       style={{
         ...styles.card,
         backgroundColor: palette.bg,
-        transform: `${translate} scale(${squeezed ? 0.96 : 1})`.trim(),
+        // La carte reste à sa place pendant le glisser : seul l'aperçu
+        // (DragOverlay) suit la souris. La déplacer aussi faisait défiler la
+        // barre de cartes (overflow) et remonter les cartes voisines.
+        transform: `scale(${squeezed ? 0.96 : 1})`,
         transition: isDragging ? undefined : 'transform 0.15s ease',
         opacity: isDragging ? 0.4 : 1,
         boxShadow: isDragging ? shadows.md : 'none',

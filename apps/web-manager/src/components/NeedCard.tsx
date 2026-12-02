@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
-import { CSS } from '@dnd-kit/utilities';
 import { colors, spacing, radius, typography, shadows, shiftPalette } from '@horaires/ui-tokens';
 import type { StaffingNeedLine } from '@horaires/shared-types';
 import { DRAG_CURSOR, DRAG_CURSOR_ACTIVE } from '../lib/cursors';
@@ -25,7 +24,7 @@ export function NeedCard({ date, index, need, taken }: Props) {
   const palette = shiftPalette[index % shiftPalette.length];
   const minutes = durationMinutesFromTimeRange(need.startTime, need.endTime);
 
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `need-${date}-${index}`,
     data: {
       type: 'template',
@@ -39,7 +38,6 @@ export function NeedCard({ date, index, need, taken }: Props) {
   });
 
   const squeezed = isPressed || isDragging;
-  const translate = transform ? CSS.Translate.toString(transform) : '';
 
   return (
     <div
@@ -57,7 +55,10 @@ export function NeedCard({ date, index, need, taken }: Props) {
         ...styles.card,
         backgroundColor: full ? colors.background : palette.bg,
         border: full ? `1px dashed ${colors.border}` : '1px solid transparent',
-        transform: `${translate} scale(${squeezed ? 0.96 : 1})`.trim(),
+        // La carte reste à sa place pendant le glisser : seul l'aperçu
+        // (DragOverlay) suit la souris. La déplacer aussi faisait défiler la
+        // barre de cartes (overflow) et remonter les cartes voisines.
+        transform: `scale(${squeezed ? 0.96 : 1})`,
         transition: isDragging ? undefined : 'transform 0.15s ease',
         opacity: isDragging ? 0.4 : full ? 0.6 : 1,
         boxShadow: isDragging ? shadows.md : 'none',

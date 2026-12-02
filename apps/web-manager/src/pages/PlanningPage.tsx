@@ -11,11 +11,12 @@ import {
 } from '@dnd-kit/core';
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus, Scale, Send } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows, shiftPalette } from '@horaires/ui-tokens';
-import type { Availability, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
+import type { Absence, Availability, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { canManageSite } from '../lib/siteScope';
 import {
+  useAbsences,
   queryKeys,
   useAvailabilities,
   useCompany,
@@ -30,6 +31,7 @@ import { indexCompliance } from '../lib/compliance';
 import { CompliancePanel } from '../components/CompliancePanel';
 import { SiteSelect } from '../components/SiteSelect';
 import { PlanningGridCell } from '../components/PlanningGridCell';
+import { absenceOn, dateKey as absenceDateKey } from '../lib/absences';
 import { EmployeeRowHeader } from '../components/EmployeeRowHeader';
 import { ShiftTemplateCard } from '../components/ShiftTemplateCard';
 import { Dialog } from '../components/Dialog';
@@ -74,6 +76,7 @@ function dayKey(date: Date): string {
 }
 
 const NO_SITES: Site[] = [];
+const NO_ABSENCES: Absence[] = [];
 const NO_USERS: User[] = [];
 const NO_AVAILABILITIES: Availability[] = [];
 const NO_SHIFTS: Shift[] = [];
@@ -175,6 +178,11 @@ export function PlanningPage() {
   // modifie un shift : signal `shifts:changed`) se font en arrière-plan, sans
   // « Chargement… » qui démonterait la grille et ferait perdre le défilement.
   const shiftsQuery = useShifts(selectedSiteId, rangeFrom, rangeTo);
+  // Absences acceptées sur la période affichée (décision #42) : bande dans
+  // les cases, dépose refusée, shifts « à couvrir ».
+  const absences =
+    useAbsences({ from: absenceDateKey(new Date(rangeFrom)), to: absenceDateKey(addDays(new Date(rangeTo), -1)), status: 'approved' }).data ??
+    NO_ABSENCES;
   const shifts = shiftsQuery.data ?? NO_SHIFTS;
   const isLoading = shiftsQuery.isPending;
 
@@ -892,13 +900,14 @@ export function PlanningPage() {
                       onDeleteShift={deleteShift}
                       onDuplicateShift={duplicateShift}
                       onProposeOnMarket={setMarketTarget}
-                          onEditShift={setEditingShift}
+                      onEditShift={setEditingShift}
                       onPublishShift={publishShift}
                       busyId={busyId}
                       readOnly={readOnly}
                       blockedAssigneeId={blockedAssigneeId}
                       draggedTimeRange={draggedTimeRange}
                       unavailabilityInfo={getUnavailabilityInfo(availabilities, user.id, date)}
+                      absence={absenceOn(absences, user.id, absenceDateKey(date))}
                       getComplianceIssues={getComplianceIssues}
                     />
                   ))}

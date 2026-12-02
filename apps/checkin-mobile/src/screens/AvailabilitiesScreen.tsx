@@ -12,6 +12,8 @@ const NO_AVAILABILITIES: Availability[] = [];
 const REFRESHED_KEYS = [queryKeys.myAvailabilities];
 import { ConfirmationBanner } from '../components/ConfirmationBanner';
 import { fonts } from '../theme';
+import { useNavigation } from '@react-navigation/native';
+import { withPressedFeedback } from '../lib/pressedStyle';
 import { NotificationBell } from '../components/NotificationBell';
 import { ProfileButton } from '../components/ProfileButton';
 
@@ -156,6 +158,7 @@ function RecurringBadge() {
 // ; à l'inverse, "Exception cette semaine" signale une semaine où une
 // récurrence existante a été explicitement mise en pause.
 export function AvailabilitiesScreen() {
+  const navigation = useNavigation();
   const { user } = useAuth();
   const [weekStart, setWeekStart] = useState(() => getWeekStart());
   const weekDates = useMemo(() => DAYS.map((_, i) => addDays(weekStart, i)), [weekStart]);
@@ -414,6 +417,16 @@ export function AvailabilitiesScreen() {
           </ProfileButton>
         </View>
       </View>
+      <Pressable
+        onPress={() => (navigation as { navigate: (name: string) => void }).navigate('Absences')}
+        style={withPressedFeedback(styles.leaveLink)}
+        accessibilityRole="button"
+      >
+        <Ionicons name="airplane-outline" size={18} color={colors.primary} />
+        <Text style={styles.leaveLinkText}>Mes congés</Text>
+        <Text style={styles.leaveLinkHint}>Demander, suivre</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+      </Pressable>
       <View style={styles.weekNav}>
         <Pressable style={styles.weekNavButton} onPress={() => setWeekStart((d) => addDays(d, -7))}>
           <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
@@ -620,6 +633,20 @@ export function AvailabilitiesScreen() {
 }
 
 const styles = StyleSheet.create({
+  leaveLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  leaveLinkText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.textPrimary },
+  leaveLinkHint: { flex: 1, fontSize: 12.5, color: colors.textSecondary },
   container: { flex: 1, backgroundColor: colors.background, paddingTop: 28, paddingHorizontal: 24 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },

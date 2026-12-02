@@ -63,6 +63,7 @@ describe('DashboardService', () => {
       shiftOffer: {
         findMany: jest.fn().mockResolvedValue([{ _count: { candidates: 2 } }, { _count: { candidates: 0 } }]),
       },
+      absence: { findMany: jest.fn().mockResolvedValue([]) },
       availability: {
         findMany: jest.fn().mockResolvedValue([
           // Eric : indisponible tous les jeudis, sauf ce jeudi-ci (exception).
@@ -175,5 +176,18 @@ describe('DashboardService', () => {
     const { today, week } = await service.get(admin, undefined, NOW);
     expect(today.needs?.today).toEqual({ wanted: 2, covered: 1 });
     expect(week.days[2].missingNeeds).toBe(1);
+  });
+
+  it('lists today\'s absentees, never late, and their shifts to cover', async () => {
+    prisma.absence.findMany.mockResolvedValue([
+      { userId: 'u-1', type: 'sick', status: 'approved', startDate: T('2026-11-18T00:00:00Z'), endDate: T('2026-11-19T00:00:00Z') },
+      { userId: 'u-2', type: 'annual_leave', status: 'requested', startDate: T('2026-12-21T00:00:00Z'), endDate: T('2026-12-24T00:00:00Z') },
+    ]);
+    const { today, toHandle } = await service.get(admin, undefined, NOW);
+    expect(today.absent).toEqual([{ userId: 'u-1', name: 'Sophie Martin', type: 'sick', until: '2026-11-19' }]);
+    expect(today.late).toEqual([]);
+    expect(toHandle.absenceRequests).toBe(1);
+    // Mercredi 8h-12h (en cours) et le brouillon de jeudi : à couvrir.
+    expect(toHandle.shiftsToCover.map((s) => s.shiftId)).toEqual(['s-late', 's-draft']);
   });
 });

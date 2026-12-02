@@ -63,6 +63,63 @@ export interface SiteStaffingNeeds {
   dates: { date: string; needs: StaffingNeedLine[] }[];
 }
 
+// Absences (décision #42) : maladie/accident encodés par un manager,
+// congés demandés par l'employé puis validés. Journées entières, dates
+// locales incluses ("YYYY-MM-DD" côté API).
+export type AbsenceType =
+  | 'sick'
+  | 'work_accident'
+  | 'annual_leave'
+  | 'family_leave'
+  | 'unpaid_leave'
+  | 'training'
+  | 'other';
+
+export type AbsenceStatus = 'requested' | 'approved' | 'rejected' | 'cancelled';
+
+export interface Absence {
+  id: string;
+  userId: string;
+  type: AbsenceType;
+  status: AbsenceStatus;
+  startDate: string; // ISO, minuit UTC de la date locale
+  endDate: string;
+  note: string | null;
+  certificateReceived: boolean;
+  requestedBy: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  user?: { id: string; firstName: string; lastName: string; siteId: string | null };
+}
+
+export interface CreateAbsencePayload {
+  userId?: string;
+  type: AbsenceType;
+  startDate: string; // YYYY-MM-DD
+  endDate: string;
+  note?: string;
+}
+
+export interface UpdateAbsencePayload {
+  type?: AbsenceType;
+  startDate?: string;
+  endDate?: string;
+  note?: string;
+  certificateReceived?: boolean;
+}
+
+// Shift déjà planifié pendant une absence : à couvrir.
+export interface AbsenceAffectedShift {
+  id: string;
+  siteId: string;
+  siteName: string;
+  startsAt: string;
+  endsAt: string;
+  status: ShiftStatus;
+  roleNeeded: string | null;
+}
+
 // Tableau de bord d'accueil de web-manager (GET /dashboard).
 export interface DashboardPerson {
   userId: string;
@@ -80,6 +137,7 @@ export interface ManagerDashboard {
     expectedLater: number;
     late: (DashboardPerson & { shiftId: string; siteName: string; startsAt: string; endsAt: string; minutesLate: number })[];
     missingClockOut: (DashboardPerson & { siteName: string; since: string })[];
+    absent: (DashboardPerson & { type: AbsenceType; until: string })[];
     openShifts: { date: string; shiftId: string; siteName: string; startsAt: string; endsAt: string; roleNeeded: string | null }[];
     openShiftsToday: number;
     openShiftsTomorrow: number;
@@ -97,6 +155,8 @@ export interface ManagerDashboard {
       items: (DashboardPerson & { severity: 'error' | 'warning'; date: string; message: string })[];
     };
     urgentOpenShifts: number;
+    absenceRequests: number;
+    shiftsToCover: { shiftId: string; userId: string; name: string; siteName: string; startsAt: string; endsAt: string }[];
   };
   week: {
     weekStart: string;
@@ -385,7 +445,12 @@ export interface PresentEmployee {
 
 // Notification de la cloche (checkin-mobile). Titre et texte sont rédigés
 // par le backend à l'envoi, en français, prêts à afficher.
-export type NotificationType = 'shift_assigned' | 'application_accepted' | 'shift_available';
+export type NotificationType =
+  | 'shift_assigned'
+  | 'application_accepted'
+  | 'shift_available'
+  | 'absence_approved'
+  | 'absence_rejected';
 
 export interface AppNotification {
   id: string;

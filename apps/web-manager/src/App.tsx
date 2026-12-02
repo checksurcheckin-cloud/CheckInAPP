@@ -14,7 +14,8 @@ import { ShiftApprovalPage } from './pages/ShiftApprovalPage';
 import { TeamPage } from './pages/TeamPage'; // gestion des employés, badges, PIN
 import { SettingsPage } from './pages/SettingsPage'; // réglages entreprise (ex: pointage GPS)
 import { SitesPage } from './pages/SitesPage'; // gestion des lieux de travail (adresse -> coordonnées)
-import { NeedsPage } from './pages/NeedsPage'; // besoins journaliers en personnel (admin)
+import { NeedsPage } from './pages/NeedsPage';
+import { AbsencesPage } from './pages/AbsencesPage'; // maladies, congés (décision #42) // besoins journaliers en personnel (admin)
 
 /**
  * App web réservée aux managers/admins. C'est le SEUL endroit de tout le
@@ -69,6 +70,7 @@ function RootRoutes() {
         <Route path="/presence" element={<PresenceLivePage />} />
         <Route path="/approvals" element={<ShiftApprovalPage />} />
         <Route path="/team" element={<TeamPage />} />
+        <Route path="/absences" element={<AbsencesPage />} />
         {/* Admin uniquement (décision #37) — un manager qui tape l'URL
             retombe sur l'accueil. */}
         {user.role === 'admin' ? (

@@ -16,9 +16,10 @@ describe('ShiftsService', () => {
     notifySwapAvailable: jest.Mock;
   };
   let prisma: {
-    site: { findFirst: jest.Mock; count: jest.Mock };
+    site: { findFirst: jest.Mock; count: jest.Mock; findMany: jest.Mock };
     user: { findFirst: jest.Mock; count: jest.Mock };
     availability: { findFirst: jest.Mock };
+    absence: { findFirst: jest.Mock; findMany: jest.Mock };
     shift: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock; update: jest.Mock; delete: jest.Mock };
     shiftAssignment: {
       create: jest.Mock;
@@ -62,9 +63,10 @@ describe('ShiftsService', () => {
 
   beforeEach(async () => {
     prisma = {
-      site: { findFirst: jest.fn(), count: jest.fn() },
+      site: { findFirst: jest.fn(), count: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       user: { findFirst: jest.fn(), count: jest.fn() },
       availability: { findFirst: jest.fn() },
+      absence: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
       shift: {
         create: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
@@ -491,6 +493,30 @@ describe('ShiftsService', () => {
       expect(realtime.emitToCompany).not.toHaveBeenCalled();
     });
 
+    it('refuses an employee on approved absence that day (sickness, leave…)', async () => {
+      prisma.shift.findFirst.mockResolvedValue(shift1);
+      prisma.user.findFirst.mockResolvedValue({ id: 'user-1' });
+      prisma.availability.findFirst.mockResolvedValue(null);
+      prisma.absence.findFirst.mockResolvedValue({
+        type: 'sick',
+        startDate: new Date('2026-08-31T00:00:00Z'),
+        endDate: new Date('2026-09-02T00:00:00Z'),
+      });
+
+      await expect(service.assign('company-a', 'shift-1', { userId: 'user-1' })).rejects.toThrow(
+        'Cet employé est absent (maladie) du 31 août au 2 sept.',
+      );
+      expect(prisma.absence.findFirst).toHaveBeenCalledWith({
+        where: {
+          userId: 'user-1',
+          status: 'approved',
+          startDate: { lte: new Date('2026-09-01T00:00:00Z') },
+          endDate: { gte: new Date('2026-09-01T00:00:00Z') },
+        },
+      });
+      expect(prisma.shiftAssignment.create).not.toHaveBeenCalled();
+    });
+
     it('allows assigning when the employee has declared no availability at all for that day (available by default)', async () => {
       prisma.shift.findFirst.mockResolvedValue(shift1);
       prisma.user.findFirst.mockResolvedValue({ id: 'user-1' });
@@ -692,6 +718,25 @@ describe('ShiftsService', () => {
   const SWAP_END = new Date('2026-09-02T12:00:00.000Z');
 
   describe('listOpenOffers', () => {
+    it('hides market entries on a day the caller is on approved absence', async () => {
+      prisma.shiftOffer.findMany.mockResolvedValue([
+        {
+          id: 'offer-1',
+          offeredBy: 'colleague-2',
+          createdAt: new Date('2026-09-01T10:00:00.000Z'),
+          shiftAssignment: { shiftId: 'shift-9', shift: { id: 'shift-9', siteId: 'site-1', startsAt: SWAP_START, endsAt: SWAP_END } },
+          candidates: [],
+        },
+      ]);
+      prisma.absence.findMany.mockResolvedValue([
+        { startDate: new Date('2026-09-02T00:00:00Z'), endDate: new Date('2026-09-03T00:00:00Z') },
+      ]);
+      prisma.site.findMany.mockResolvedValue([{ id: 'site-1', timezone: 'Europe/Brussels' }]);
+
+      expect(await service.listOpenOffers('company-a', 'user-1')).toEqual([]);
+      expect(prisma.absence.findMany.mock.calls[0][0].where).toMatchObject({ userId: 'user-1', status: 'approved' });
+    });
+
     it("returns other colleagues' open offers in the company, mapped for the marketplace, with hasApplied", async () => {
       prisma.shiftOffer.findMany.mockResolvedValue([
         {

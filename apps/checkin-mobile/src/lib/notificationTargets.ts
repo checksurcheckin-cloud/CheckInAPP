@@ -7,7 +7,24 @@ export const NOTIFICATION_TARGET_TAB: Record<NotificationType, string> = {
   shift_assigned: 'Planning',
   application_accepted: 'Planning',
   shift_available: 'ShiftMarketplace',
+  // Écran « Mes congés » (pile, hors des onglets).
+  absence_approved: 'Absences',
+  absence_rejected: 'Absences',
 };
+
+// Ouvre la cible d'une notification : un onglet de Main, ou l'écran
+// « Mes congés » pour une décision sur une absence.
+export function openNotificationTarget(
+  navigate: (name: string, params?: object) => void,
+  type: NotificationType,
+  shiftId: string | null | undefined,
+) {
+  if (NOTIFICATION_TARGET_TAB[type] === 'Absences') {
+    navigate('Absences');
+    return;
+  }
+  navigate('Main', notificationRoute(type, shiftId));
+}
 
 // Paramètres de navigation.navigate('Main', …) pour ouvrir une notification.
 // Vers le planning, `focusShiftId` le fait s'ouvrir sur ce shift :

@@ -14,7 +14,7 @@ import { FloatingTabBar } from './src/components/FloatingTabBar';
 import { ClockInSettingsProvider, useClockInSettings } from './src/services/ClockInSettings';
 import { NotificationsProvider } from './src/services/Notifications';
 import { registerForPush } from './src/services/PushNotifications';
-import { NOTIFICATION_TARGET_TAB, notificationRoute } from './src/lib/notificationTargets';
+import { NOTIFICATION_TARGET_TAB, openNotificationTarget } from './src/lib/notificationTargets';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { queryClient, persistOptions } from './src/lib/queryClient';
 import { useRealtimeInvalidation } from './src/lib/queries';
@@ -27,6 +27,7 @@ import { ShiftMarketplaceScreen } from './src/screens/ShiftMarketplaceScreen';
 import { PlanningScreen } from './src/screens/PlanningScreen'; // lecture seule
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
+import { AbsencesScreen } from './src/screens/AbsencesScreen';
 
 // Écrans manager uniquement
 
@@ -106,7 +107,11 @@ function usePushNotifications(isSignedIn: boolean) {
       return;
     }
     handledId.current = id;
-    navigationRef.navigate('Main', notificationRoute(type!, data?.shiftId as string | undefined));
+    openNotificationTarget(
+      (name, params) => (navigationRef.navigate as unknown as (n: string, p?: object) => void)(name, params),
+      type!,
+      data?.shiftId as string | undefined,
+    );
   }, [isSignedIn, lastResponse, retry]);
 }
 
@@ -136,6 +141,7 @@ function RootNavigator() {
           <>
             <Stack.Screen name="Main" component={MainWithSettings} options={{ headerShown: false }} />
             <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ headerShown: false }} />
+            <Stack.Screen name="Absences" component={AbsencesScreen} options={{ headerShown: false }} />
           </>
         )}
       </Stack.Navigator>

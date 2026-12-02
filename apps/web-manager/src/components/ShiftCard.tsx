@@ -29,6 +29,8 @@ type Props = {
   busy: boolean;
   // Alertes de conformité (droit du travail) qui touchent ce shift.
   complianceIssues?: ComplianceViolation[];
+  // Le titulaire est absent ce jour-là (maladie, congé… décision #42).
+  holderAbsent?: boolean;
 };
 
 // Toute la carte est la poignée de glisser-déposer : on la lâche sur une
@@ -51,6 +53,7 @@ export function ShiftCard({
   onPublish,
   busy,
   complianceIssues = [],
+  holderAbsent = false,
 }: Props) {
   const hasAssignment = (shift.assignments ?? []).length > 0;
   const isDraft = shift.status === 'draft';
@@ -125,6 +128,7 @@ export function ShiftCard({
         ) : isDraft ? (
           <span style={styles.draftTag}>Brouillon</span>
         ) : null}
+        {holderAbsent && !ended ? <span style={styles.coverTag}>Absent · à couvrir</span> : null}
         {complianceIssues.length > 0 && !ended ? (
           <span style={{ display: 'block', marginBottom: 2 }}>
             <ComplianceBadge violations={complianceIssues} />
@@ -203,6 +207,16 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: spacing.xs,
   },
   dragHandle: { touchAction: 'none', paddingRight: spacing.lg, display: 'flex', flexDirection: 'column' },
+  coverTag: {
+    alignSelf: 'flex-start',
+    fontSize: 10,
+    fontWeight: 700,
+    color: '#B45309',
+    backgroundColor: '#FEF3C7',
+    borderRadius: 4,
+    padding: '0 4px',
+    marginBottom: 2,
+  },
   draftTag: {
     fontSize: 10,
     fontWeight: 700,

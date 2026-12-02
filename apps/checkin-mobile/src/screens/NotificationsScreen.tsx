@@ -7,7 +7,7 @@ import { colors } from '@horaires/ui-tokens';
 import { fonts } from '../theme';
 import { useNotifications } from '../services/Notifications';
 import { withPressedFeedback } from '../lib/pressedStyle';
-import { notificationRoute } from '../lib/notificationTargets';
+import { openNotificationTarget } from '../lib/notificationTargets';
 
 // Une couleur par type, reprise des codes de l'app : bleu = planning, vert =
 // réussite, turquoise = marché (pastille « Libre » du marché).
@@ -35,6 +35,20 @@ const TYPE_STYLES: Record<
     color: colors.accent,
     tint: colors.accentTint,
     cta: 'Voir le marché',
+  },
+  absence_approved: {
+    label: 'Congé',
+    icon: 'airplane',
+    color: colors.success,
+    tint: colors.successTint,
+    cta: 'Voir mes congés',
+  },
+  absence_rejected: {
+    label: 'Congé',
+    icon: 'close-circle',
+    color: colors.danger,
+    tint: '#FEE2E2',
+    cta: 'Voir mes congés',
   },
 };
 
@@ -111,7 +125,11 @@ export function NotificationsScreen() {
 
   const open = (notification: AppNotification) => {
     markRead(notification.id);
-    navigation.navigate('Main', notificationRoute(notification.type, notification.shiftId));
+    openNotificationTarget(
+      (name, params) => (navigation as { navigate: (n: string, p?: object) => void }).navigate(name, params),
+      notification.type,
+      notification.shiftId,
+    );
   };
 
   const renderItem = ({ item }: { item: AppNotification }) => {

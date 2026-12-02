@@ -201,6 +201,18 @@ export class NotificationsService implements OnModuleDestroy {
     await this.push.sendToUsers(unique, { title, body, data: { type, shiftId: shift.id } });
   }
 
+  // Décision du manager sur une demande d'absence (congé…) de l'employé.
+  async notifyAbsenceDecision(userId: string, approved: boolean, label: string, period: string) {
+    await this.safely(approved ? 'absence_approved' : 'absence_rejected', async () => {
+      const type: NotificationType = approved ? 'absence_approved' : 'absence_rejected';
+      const title = approved ? 'Absence acceptée' : 'Absence refusée';
+      const body = `${label} · ${period}`;
+      await this.prisma.notification.create({ data: { userId, type, title, body } });
+      this.realtime.emitToUser(userId, 'notifications:changed');
+      await this.push.sendToUsers([userId], { title, body, data: { type, shiftId: null } });
+    });
+  }
+
   private async serialized(key: string, run: () => Promise<void>) {
     const previous = this.weeklyQueues.get(key) ?? Promise.resolve();
     const current = previous.catch(() => {}).then(run);

@@ -16,6 +16,7 @@ export const queryKeys = {
   myAvailabilities: ['my-availabilities'] as const,
   // + début du mois affiché (ISO) : un cache par mois consulté.
   myTimeEntries: ['my-time-entries'] as const,
+  myAbsences: ['my-absences'] as const,
 };
 
 // `mine: true` : ses propres shifts publiés, même pour un manager (décision
@@ -56,6 +57,17 @@ export function useMyAvailabilities(userId: string | undefined) {
 
 // Ses pointages du mois (historique du Profil). userId explicite, comme les
 // dispos : sans lui, un manager recevrait ceux de toute l'entreprise.
+// Ses absences (congés demandés, maladie encodée par le manager — décision
+// #42). Le backend ne renvoie à un employé que les siennes ; `userId`
+// pour un manager, qui a ici l'app d'un employé (décision #31).
+export function useMyAbsences(userId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.myAbsences,
+    queryFn: () => apiClient.getAbsences({ userId }),
+    enabled: Boolean(userId),
+  });
+}
+
 export function useMyTimeEntries(userId: string | undefined, monthStart: Date) {
   const from = monthStart.toISOString();
   const to = new Date(new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1).getTime() - 1).toISOString();
@@ -96,6 +108,7 @@ const INVALIDATIONS: Record<string, QueryKey[]> = {
   'time-entries:changed': [queryKeys.myTimeEntries],
   'sites:changed': [queryKeys.sites],
   'users:changed': [queryKeys.users],
+  'absences:changed': [queryKeys.myAbsences, queryKeys.openOffers],
 };
 
 export function useRealtimeInvalidation(socket: Socket | null) {

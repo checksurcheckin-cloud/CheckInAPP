@@ -1,8 +1,9 @@
 import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import { Ban } from 'lucide-react';
+import { Ban, CalendarOff } from 'lucide-react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
-import type { Availability, ComplianceViolation, Shift } from '@horaires/shared-types';
+import type { Absence, Availability, ComplianceViolation, Shift } from '@horaires/shared-types';
+import { ABSENCE_LABELS, absenceColors } from '../lib/absences';
 import { addDays, combineDateAndTime, durationMinutesFromTimeRange, fractionOfDay, isEnded } from '../lib/date';
 import { isEmployeeAvailableForShift, type UnavailabilityInfo } from '../lib/availability';
 import { ShiftCard } from './ShiftCard';
@@ -37,6 +38,9 @@ type Props = {
   // Indisponibilité déclarée de l'employé de cette ligne pour ce jour —
   // uniquement pour l'affichage (fond + étiquette), voir lib/availability.ts.
   unavailabilityInfo?: UnavailabilityInfo;
+  // Absence acceptée de l'employé de cette ligne ce jour-là (décision #42) :
+  // aucune dépose, et ses shifts du jour sont « à couvrir ».
+  absence?: Absence;
   mint?: boolean;
   // Alertes de conformité par shift (PlanningPage, GET /compliance).
   getComplianceIssues?: (shiftId: string) => ComplianceViolation[];
@@ -61,6 +65,7 @@ export function PlanningGridCell({
   blockedAssigneeId,
   draggedTimeRange,
   unavailabilityInfo = { kind: 'none' },
+  absence,
   mint,
   getComplianceIssues,
 }: Props) {
@@ -92,6 +97,8 @@ export function PlanningGridCell({
 
   const disabled = Boolean(
     readOnly ||
+      // Absent ce jour-là : le backend refuserait (ensureNotAbsent).
+      absence !== undefined ||
       (blockedAssigneeId !== null && blockedAssigneeId !== employeeId) ||
       draggedOverlapsUnavailability ||
       draggedWouldBeEnded,
@@ -104,17 +111,20 @@ export function PlanningGridCell({
   });
 
   const showHoverTint = isOver && !disabled;
+  const absencePalette = absence ? absenceColors(absence.type) : null;
   const backgroundColor =
     showHoverTint
       ? colors.primaryTint
       : isPastDay
       ? colors.background
+      : absencePalette
+      ? absencePalette.bg
       : unavailabilityInfo.kind === 'full'
       ? UNAVAILABLE_BG
       : mint
       ? colors.accentTint
       : colors.surface;
-  const backgroundImage = showHoverTint || isPastDay ? undefined : partialGradient(unavailabilityInfo);
+  const backgroundImage = showHoverTint || isPastDay || absence ? undefined : partialGradient(unavailabilityInfo);
 
   return (
     <div
@@ -125,7 +135,12 @@ export function PlanningGridCell({
         backgroundImage,
       }}
     >
-      {unavailabilityInfo.kind !== 'none' ? (
+      {absence && absencePalette ? (
+        <span style={{ ...styles.unavailableTag, color: absencePalette.fg }} title={absence.note ?? undefined}>
+          <CalendarOff size={11} strokeWidth={2.5} />
+          {ABSENCE_LABELS[absence.type]}
+        </span>
+      ) : unavailabilityInfo.kind !== 'none' ? (
         <span style={styles.unavailableTag} title={unavailabilityLabel(unavailabilityInfo)}>
           <Ban size={11} strokeWidth={2.5} />
           {unavailabilityLabel(unavailabilityInfo)}
@@ -144,6 +159,7 @@ export function PlanningGridCell({
           onPublish={onPublishShift}
           busy={busyId === shift.id}
           complianceIssues={getComplianceIssues?.(shift.id)}
+          holderAbsent={absence !== undefined}
         />
       ))}
     </div>

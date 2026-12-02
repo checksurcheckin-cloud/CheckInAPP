@@ -29,6 +29,11 @@ import type {
   PlanningMode,
   ResolvedStaffingDay,
   ManagerDashboard,
+  Absence,
+  AbsenceAffectedShift,
+  AbsenceStatus,
+  CreateAbsencePayload,
+  UpdateAbsencePayload,
   ShiftStatus,
   SiteStaffingNeeds,
   StaffingNeedLine,
@@ -340,6 +345,45 @@ export class ApiClient {
     payload: { contractType?: ContractType | null; weeklyContractHours?: number | null; birthDate?: string | null },
   ) {
     return this.request<User>('PATCH', `/users/${userId}/contract`, payload);
+  }
+
+  // ---- Absences (décision #42) ----
+  // Manager : toute l'entreprise ; employé : les siennes.
+  getAbsences(params: { from?: string; to?: string; userId?: string; status?: AbsenceStatus } = {}) {
+    return this.request<Absence[]>('GET', `/absences${toQueryString(params)}`);
+  }
+
+  // Employé : demande ; manager : encodée et acceptée tout de suite.
+  createAbsence(payload: CreateAbsencePayload) {
+    return this.request<Absence>('POST', '/absences', payload);
+  }
+
+  updateAbsence(id: string, payload: UpdateAbsencePayload) {
+    return this.request<Absence>('PATCH', `/absences/${id}`, payload);
+  }
+
+  approveAbsence(id: string) {
+    return this.request<Absence>('POST', `/absences/${id}/approve`);
+  }
+
+  rejectAbsence(id: string) {
+    return this.request<Absence>('POST', `/absences/${id}/reject`);
+  }
+
+  cancelAbsence(id: string) {
+    return this.request<Absence>('POST', `/absences/${id}/cancel`);
+  }
+
+  getAbsenceShifts(id: string) {
+    return this.request<AbsenceAffectedShift[]>('GET', `/absences/${id}/shifts`);
+  }
+
+  // « Tout remettre sur le Shift market ».
+  releaseAbsenceShifts(id: string) {
+    return this.request<{ released: number; failed: { shiftId: string; reason: string }[] }>(
+      'POST',
+      `/absences/${id}/release-shifts`,
+    );
   }
 
   // ---- Tableau de bord (web-manager, admin/manager) ----

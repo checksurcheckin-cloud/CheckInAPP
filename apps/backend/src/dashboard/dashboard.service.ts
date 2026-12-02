@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { ContractType } from '@prisma/client';
+import { AbsenceType, ContractType } from '@prisma/client';
+import { covers, dateKeyToUtc, utcToDateKey } from '../absences/absence-rules';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthenticatedUser } from '../auth/current-user.decorator';
 import { SiteScopeService } from '../site-scope/site-scope.service';
@@ -45,6 +46,8 @@ export interface ManagerDashboard {
     expectedLater: number;
     late: (DashboardPerson & { shiftId: string; siteName: string; startsAt: string; endsAt: string; minutesLate: number })[];
     missingClockOut: (DashboardPerson & { siteName: string; since: string })[];
+    // Absences acceptées qui couvrent aujourd'hui (décision #42).
+    absent: (DashboardPerson & { type: AbsenceType; until: string })[];
     openShifts: { date: string; shiftId: string; siteName: string; startsAt: string; endsAt: string; roleNeeded: string | null }[];
     openShiftsToday: number;
     openShiftsTomorrow: number;
@@ -67,6 +70,11 @@ export interface ManagerDashboard {
     };
     // Créneaux libres sans candidat qui commencent dans les 72 h.
     urgentOpenShifts: number;
+    // Demandes d'absence (congés…) en attente de décision.
+    absenceRequests: number;
+    // Shifts à venir (cette semaine et la suivante) dont le titulaire est
+    // absent : à couvrir.
+    shiftsToCover: { shiftId: string; userId: string; name: string; siteName: string; startsAt: string; endsAt: string }[];
   };
   week: {
     weekStart: string;
@@ -122,6 +130,7 @@ export class DashboardService {
         expectedLater: 0,
         late: [],
         missingClockOut: [],
+        absent: [],
         openShifts: [],
         openShiftsToday: 0,
         openShiftsTomorrow: 0,
@@ -134,6 +143,8 @@ export class DashboardService {
         draftsNextWeek: 0,
         compliance: { errors: 0, warnings: 0, items: [] },
         urgentOpenShifts: 0,
+        absenceRequests: 0,
+        shiftsToCover: [],
       },
       week: {
         weekStart,
@@ -204,6 +215,41 @@ export class DashboardService {
       }
     }
 
+    // Absences des employés de ces magasins (ou sans magasin) : acceptées
+    // pour l'Accueil et les shifts à couvrir, en attente pour « À traiter ».
+    const inScope = new Set(users.filter((u) => u.siteId === null || siteIds.includes(u.siteId)).map((u) => u.id));
+    const absences = (
+      await this.prisma.absence.findMany({
+        where: {
+          companyId,
+          status: { in: ['approved', 'requested'] },
+          endDate: { gte: dateKeyToUtc(today) },
+        },
+        select: { userId: true, type: true, status: true, startDate: true, endDate: true },
+      })
+    ).filter((a) => inScope.has(a.userId));
+    const approved = absences.filter((a) => a.status === 'approved');
+    const isAbsent = (userId: string, date: string) => approved.some((a) => a.userId === userId && covers(a, date));
+    dashboard.today.absent = approved
+      .filter((a) => covers(a, today))
+      .map((a) => ({ userId: a.userId, name: nameOf(a.userId), type: a.type, until: utcToDateKey(a.endDate) }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    dashboard.toHandle.absenceRequests = absences.filter((a) => a.status === 'requested').length;
+    dashboard.toHandle.shiftsToCover = shifts
+      .filter((s) => s.endsAt > now)
+      .flatMap((s) =>
+        s.assignments
+          .filter((a) => isAbsent(a.userId, dateOfShift(s)))
+          .map((a) => ({
+            shiftId: s.id,
+            userId: a.userId,
+            name: nameOf(a.userId),
+            siteName: siteById.get(s.siteId)!.name,
+            startsAt: s.startsAt.toISOString(),
+            endsAt: s.endsAt.toISOString(),
+          })),
+      );
+
     const todayShifts = shifts.filter((s) => s.status === 'published' && dateOfShift(s) === today);
     dashboard.today.expectedLater = todayShifts
       .filter((s) => s.startsAt > now)
@@ -224,7 +270,9 @@ export class DashboardService {
         select: { userId: true, siteId: true, timestamp: true },
       });
       for (const s of lateCandidates) {
-        for (const a of s.assignments) {
+        // Un absent (maladie, congé) n'est pas « en retard » : son shift est
+        // à couvrir, compté à part.
+        for (const a of s.assignments.filter((x) => !isAbsent(x.userId, today))) {
           const arrived = clockIns.some(
             (c) =>
               c.userId === a.userId &&

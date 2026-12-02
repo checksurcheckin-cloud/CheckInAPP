@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  CalendarOff,
   ArrowRight,
   CalendarX,
   Clock,
@@ -20,6 +21,7 @@ import { useDashboard, useSiteScope } from '../lib/queries';
 import { SiteSelect } from '../components/SiteSelect';
 import { CONTRACT_LABELS } from '../components/ContractDialog';
 import { formatDurationLabel } from '../lib/date';
+import { ABSENCE_LABELS, absenceColors } from '../lib/absences';
 
 const NO_SITES: Site[] = [];
 
@@ -138,6 +140,16 @@ function TodaySection({ data }: { data: ManagerDashboard }) {
             />
           ))}
         </Card>
+        <Card title="Absents aujourd'hui" icon={CalendarOff} empty="Personne d'absent." link={{ to: '/absences', label: 'Absences' }}>
+          {today.absent.map((a) => (
+            <Row
+              key={a.userId}
+              main={a.name}
+              sub={a.until === today.date ? "Aujourd'hui seulement" : `Jusqu'au ${dayLabel(a.until, 'long')}`}
+              badge={{ text: ABSENCE_LABELS[a.type], tone: 'neutral', colors: absenceColors(a.type) }}
+            />
+          ))}
+        </Card>
         <Card title="Départs non pointés" icon={LogOut} empty="Aucun départ oublié.">
           {today.missingClockOut.map((m) => (
             <Row
@@ -196,6 +208,13 @@ function ToHandleSection({ data }: { data: ManagerDashboard }) {
           tone={t.compliance.errors > 0 ? 'danger' : 'warning'}
           title="Alertes de conformité (7 jours)"
           detail={`${t.compliance.errors} infraction(s) · ${t.compliance.warnings} point(s) à vérifier`}
+        />
+        <Action
+          to="/absences"
+          icon={CalendarOff}
+          count={t.absenceRequests + t.shiftsToCover.length}
+          title="Absences"
+          detail={`${t.absenceRequests} demande(s) de congé · ${t.shiftsToCover.length} shift(s) à couvrir`}
         />
         <Action
           to="/planning"
@@ -384,7 +403,15 @@ function Card({
   );
 }
 
-function Row({ main, sub, badge }: { main: string; sub: string; badge?: { text: string; tone: Tone } }) {
+function Row({
+  main,
+  sub,
+  badge,
+}: {
+  main: string;
+  sub: string;
+  badge?: { text: string; tone: Tone; colors?: { bg: string; fg: string } };
+}) {
   return (
     <div style={styles.row}>
       <span style={{ flex: 1, minWidth: 0 }}>
@@ -392,7 +419,15 @@ function Row({ main, sub, badge }: { main: string; sub: string; badge?: { text: 
         <span style={styles.rowSub}>{sub}</span>
       </span>
       {badge ? (
-        <span style={{ ...styles.badge, backgroundColor: TONES[badge.tone].bg, color: TONES[badge.tone].fg }}>{badge.text}</span>
+        <span
+          style={{
+            ...styles.badge,
+            backgroundColor: badge.colors?.bg ?? TONES[badge.tone].bg,
+            color: badge.colors?.fg ?? TONES[badge.tone].fg,
+          }}
+        >
+          {badge.text}
+        </span>
       ) : null}
     </div>
   );

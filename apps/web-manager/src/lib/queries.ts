@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useQueries, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { Socket } from '@horaires/api-client';
-import type { ComplianceViolation, PendingShiftOffer, PresentEmployee } from '@horaires/shared-types';
+import type { AbsenceStatus, ComplianceViolation, PendingShiftOffer, PresentEmployee } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
 import { loadManagedSites } from './siteScope';
 
@@ -24,6 +24,9 @@ export const queryKeys = {
   compliancePreview: (shiftId: string, userIds: string[]) =>
     ['compliance', 'preview', shiftId, [...userIds].sort().join(',')] as const,
   dashboard: ['dashboard'] as const,
+  absences: ['absences'] as const,
+  absencesList: (params: Record<string, string | undefined>) => ['absences', 'list', params] as const,
+  absenceShifts: (id: string) => ['absences', 'shifts', id] as const,
   dashboardForSite: (siteId: string) => ['dashboard', siteId] as const,
   staffingNeeds: ['staffing-needs'] as const,
   siteStaffingNeeds: (siteId: string) => ['staffing-needs', 'site', siteId] as const,
@@ -152,6 +155,24 @@ export function useMarketCompliance(offers: PendingShiftOffer[]) {
   });
 }
 
+// Absences (décision #42) qui touchent [from, to] (dates locales).
+export function useAbsences(params: { from?: string; to?: string; status?: AbsenceStatus } = {}, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.absencesList(params),
+    queryFn: () => apiClient.getAbsences(params),
+    enabled,
+  });
+}
+
+// Shifts déjà planifiés pendant une absence (à couvrir).
+export function useAbsenceShifts(absenceId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.absenceShifts(absenceId ?? ''),
+    queryFn: () => apiClient.getAbsenceShifts(absenceId!),
+    enabled: Boolean(absenceId),
+  });
+}
+
 export function useCompany() {
   return useQuery({ queryKey: queryKeys.company, queryFn: () => apiClient.getMyCompany() });
 }
@@ -161,7 +182,8 @@ export function useCompany() {
 // `shifts:changed` ; `users:changed` couvre aussi les magasins gérés, d'où
 // le périmètre.
 const INVALIDATIONS: Record<string, QueryKey[]> = {
-  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard],
+  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard, queryKeys.absences],
+  'absences:changed': [queryKeys.absences, queryKeys.dashboard],
   'availabilities:changed': [queryKeys.availabilities, queryKeys.dashboard],
   'time-entries:changed': [queryKeys.presence, queryKeys.dashboard],
   'settings:changed': [queryKeys.company, queryKeys.compliance, queryKeys.dashboard],

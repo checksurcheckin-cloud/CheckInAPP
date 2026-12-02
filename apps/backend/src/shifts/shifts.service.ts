@@ -8,6 +8,7 @@ import { CreateShiftDto } from './dto/create-shift.dto';
 import { UpdateShiftDto } from './dto/update-shift.dto';
 import { AssignShiftDto } from './dto/assign-shift.dto';
 import { UnassignShiftDto } from './dto/unassign-shift.dto';
+import { ABSENCE_LABELS, covers, dateKeyToUtc, periodLabel, shiftDateKey } from '../absences/absence-rules';
 import { ApproveShiftOfferDto } from './dto/approve-shift-offer.dto';
 import { FindShiftsQueryDto } from './dto/find-shifts-query.dto';
 import { ProposeShiftOnMarketDto } from './dto/propose-shift-on-market.dto';
@@ -188,8 +189,18 @@ export class ShiftsService {
     const isBusyDuring = (shiftId: string, startsAt: Date, endsAt: Date) =>
       busy.some((b) => b.shiftId !== shiftId && b.shift.startsAt < endsAt && b.shift.endsAt > startsAt);
 
+    // Ni pendant une absence acceptée (maladie, congé… décision #42).
+    const absences = await this.prisma.absence.findMany({
+      where: { userId: requesterId, status: 'approved', endDate: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+      select: { startDate: true, endDate: true },
+    });
+    const timezones = absences.length > 0 ? await this.siteTimezones(companyId) : new Map<string, string>();
+    const isAbsentOn = (siteId: string, startsAt: Date) =>
+      absences.some((a) => covers(a, shiftDateKey(startsAt, timezones.get(siteId))));
+
     return entries
       .filter((e) => !isBusyDuring(e.shiftId, e.shift.startsAt, e.shift.endsAt))
+      .filter((e) => !isAbsentOn(e.shift.siteId, e.shift.startsAt))
       .sort((a, b) => a.shift.startsAt.getTime() - b.shift.startsAt.getTime());
   }
 
@@ -369,6 +380,7 @@ export class ShiftsService {
     });
 
     await this.ensureAvailable(dto.userId, shift.startsAt, shift.endsAt, site?.timezone ?? 'Europe/Brussels');
+    await this.ensureNotAbsent(dto.userId, shift.startsAt, site?.timezone);
     await this.ensureNoOverlap(dto.userId, shift.startsAt, shift.endsAt, shiftId);
 
     const assignment = await this.prisma.shiftAssignment.create({
@@ -482,6 +494,11 @@ export class ShiftsService {
 
     // Retour rapide pour le candidat — pas une garantie définitive, revérifié
     // à l'approbation puisque sa disponibilité peut changer d'ici là.
+    await this.ensureNotAbsent(
+      colleague.userId,
+      offer.shiftAssignment.shift.startsAt,
+      await this.siteTimezone(offer.shiftAssignment.shift.siteId),
+    );
     await this.ensureNoOverlap(
       colleague.userId,
       offer.shiftAssignment.shift.startsAt,
@@ -519,7 +536,12 @@ export class ShiftsService {
     ensureNotEnded(offer.shiftAssignment.shift.endsAt, 'Ce shift est terminé, l\'échange ne peut plus être validé');
 
     // Re-vérifié à l'approbation : le candidat choisi a pu être assigné
-    // ailleurs entre sa candidature et la validation manager.
+    // ailleurs (ou être tombé malade) entre sa candidature et la validation.
+    await this.ensureNotAbsent(
+      dto.userId,
+      offer.shiftAssignment.shift.startsAt,
+      await this.siteTimezone(offer.shiftAssignment.shift.siteId),
+    );
     await this.ensureNoOverlap(
       dto.userId,
       offer.shiftAssignment.shift.startsAt,
@@ -603,6 +625,7 @@ export class ShiftsService {
     }
 
     await this.ensureAvailable(applicant.userId, shift.startsAt, shift.endsAt, shift.site.timezone ?? 'Europe/Brussels');
+    await this.ensureNotAbsent(applicant.userId, shift.startsAt, shift.site.timezone);
     await this.ensureNoOverlap(applicant.userId, shift.startsAt, shift.endsAt, shiftId);
 
     const application = await this.prisma.shiftApplication.create({
@@ -722,6 +745,35 @@ export class ShiftsService {
   // Un employé ne peut pas être sur deux shifts qui se chevauchent dans le
   // temps, quel que soit le site — vérifié à l'assignation directe, à
   // l'acceptation d'une offre d'échange, et à nouveau à l'approbation manager.
+  // Absence acceptée (maladie, congé…) le jour local du shift : on ne
+  // l'assigne pas, et il ne candidate pas (décision #42).
+  private async ensureNotAbsent(userId: string, startsAt: Date, timezone: string | null | undefined) {
+    const day = shiftDateKey(startsAt, timezone);
+    const absence = await this.prisma.absence.findFirst({
+      where: {
+        userId,
+        status: 'approved',
+        startDate: { lte: dateKeyToUtc(day) },
+        endDate: { gte: dateKeyToUtc(day) },
+      },
+    });
+    if (absence) {
+      throw new ConflictException(
+        `Cet employé est absent (${ABSENCE_LABELS[absence.type].toLowerCase()}) ${periodLabel(absence)}`,
+      );
+    }
+  }
+
+  private async siteTimezone(siteId: string) {
+    const site = await this.prisma.site.findFirst({ where: { id: siteId }, select: { timezone: true } });
+    return site?.timezone ?? 'Europe/Brussels';
+  }
+
+  private async siteTimezones(companyId: string) {
+    const sites = await this.prisma.site.findMany({ where: { companyId }, select: { id: true, timezone: true } });
+    return new Map(sites.map((s) => [s.id, s.timezone ?? 'Europe/Brussels']));
+  }
+
   private async ensureNoOverlap(userId: string, startsAt: Date, endsAt: Date, excludeShiftId: string) {
     const conflict = await this.prisma.shiftAssignment.findFirst({
       where: {

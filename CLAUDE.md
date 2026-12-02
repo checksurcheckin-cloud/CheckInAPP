@@ -1152,6 +1152,52 @@ Cible : PME de 20-100 employés par site.
       préparation du planning n'émet pas de signal, décision #23) et sur les
       signaux temps réel (`queryKeys.dashboard` dans `INVALIDATIONS`).
 
+42. **Absences (maladie, congés…) : maladie et accident encodés par le
+    manager seul, congés demandés par l'employé et validés par un manager.**
+    Table `Absence` (`src/absences`) : type (`sick`, `work_accident`,
+    `annual_leave`, `family_leave` = petit chômage, `unpaid_leave`,
+    `training`, `other`), journées entières (`startDate`..`endDate` inclus,
+    dates locales à minuit UTC comme `Availability.specificDate`), statut
+    `requested` / `approved` / `rejected` / `cancelled`.
+    - **Circuits** : un manager/admin qui désigne un employé
+      (`POST /absences` avec `userId`) encode une absence **acceptée tout de
+      suite** — seul moyen pour une maladie ou un accident (choix produit :
+      l'employé prévient son manager, il ne se déclare pas malade dans
+      l'app). Sans `userId` (employé, ou manager depuis l'app mobile,
+      décision #31) : **demande** `requested`, jamais maladie/accident (403),
+      jamais dans le passé ; décision par un autre manager
+      (`/approve`, `/reject` — personne ne valide sa propre demande),
+      notification `absence_approved` / `absence_rejected`. L'employé
+      n'annule que sa demande encore en attente ; le manager, toute absence.
+      Pas de chevauchement entre deux absences en cours (409). Périmètre
+      manager limité : `SiteScopeService.ensureUser` (décision #36).
+    - **Effets d'une absence acceptée** (jour local du DÉBUT du shift, fuseau
+      du site) : `ShiftsService.ensureNotAbsent` refuse d'assigner (409, comme
+      une indisponibilité), de candidater ou de valider un échange vers
+      l'absent ; `listOpenOffers` ne lui propose rien ces jours-là. Les shifts
+      déjà planifiés **restent** et deviennent « à couvrir » : **le manager
+      décide** — réassigner sur le planning, ou « Tout remettre sur le Shift
+      market » (`POST /absences/:id/release-shifts`, `ShiftsService.unassign`
+      `keepOnMarket: true` shift par shift ; un brouillon reste brouillon,
+      sans titulaire).
+    - **Certificat** : simple case « Certificat reçu » (maladie/accident),
+      « Certificat attendu » tant qu'elle n'est pas cochée. Pas de fichier
+      stocké pour l'instant (données médicales : stockage chiffré à prévoir).
+    - **web-manager** : page **Absences** (`/absences`, `AbsencesPage`) —
+      demandes à traiter (avec les shifts déjà planifiés sur la période),
+      absences en cours et à venir (certificat, shifts à couvrir, modifier,
+      annuler), « Encoder une absence » (`AbsenceDialog`). **Planning** : case
+      teintée + étiquette du type (violet maladie/accident, bleu congés),
+      dépose refusée, cartes « Absent · à couvrir ». **Accueil** (décision
+      #41) : « Absents aujourd'hui » (jamais comptés en retard), tuile
+      Absences (demandes + shifts à couvrir).
+    - **checkin-mobile** : écran **Mes congés** (`AbsencesScreen`, pile,
+      ouvert depuis l'onglet Dispos ou une notification de décision) —
+      demander, suivre, annuler une demande en attente.
+    - Hors périmètre : paie (salaire garanti, pécule…), soldes de congés,
+      demi-journées, export vers le secrétariat social.
+    - Temps réel : `absences:changed`.
+
 ## Stack
 
 - Backend : NestJS + PostgreSQL + Prisma + Passport/JWT

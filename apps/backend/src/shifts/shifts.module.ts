@@ -8,5 +8,6 @@ import { ShiftsService } from './shifts.service';
   imports: [NotificationsModule, StaffingNeedsModule],
   controllers: [ShiftsController],
   providers: [ShiftsService],
+  exports: [ShiftsService],
 })
 export class ShiftsModule {}

@@ -86,6 +86,21 @@ describe('checkEmployee', () => {
     expect(rules([shift('2026-11-22', '08:00', '12:00', { jointCommittee: '201' })])).not.toContain('sunday');
   });
 
+  it('in retail, warns about night work only past midnight or before 5 am', () => {
+    const severityOf = (start: string, end: string) =>
+      checkEmployee({ employee: adult, shifts: [shift('2026-11-17', start, end, { jointCommittee: '201' })], window, now }).find(
+        (v) => v.ruleId === 'night',
+      )?.severity;
+    // Prestations entre 6 h et 24 h : simple rappel, pas d'avertissement.
+    expect(severityOf('14:00', '22:00')).toBe('info');
+    expect(severityOf('16:00', '00:00')).toBe('info');
+    expect(severityOf('05:00', '13:00')).toBe('info');
+    // Passe minuit, ou commence avant 5 h : travail de nuit.
+    expect(severityOf('18:00', '01:00')).toBe('warning');
+    expect(severityOf('04:00', '12:00')).toBe('warning');
+    expect(severityOf('08:00', '16:00')).toBeUndefined();
+  });
+
   it('requires compensatory rest within 6 days after a Sunday worked', () => {
     const sunday = shift('2026-11-15', '10:00', '18:00');
     const nextSixDays = ['16', '17', '18', '19', '20', '21'].map((d) => shift(`2026-11-${d}`, '10:00', '14:00'));

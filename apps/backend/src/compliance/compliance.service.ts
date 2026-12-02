@@ -77,6 +77,7 @@ export class ComplianceService {
         shift: {
           select: {
             id: true,
+            siteId: true,
             startsAt: true,
             endsAt: true,
             status: true,
@@ -120,8 +121,15 @@ export class ComplianceService {
       );
     }
 
+    // Calculées sur tous les sites (limites personnelles), mais affichées par
+    // site : seules les alertes qui touchent au moins un shift du site
+    // demandé (ex. un repos trop court entre un shift d'Ixelles et un de
+    // Bruxelles apparaît dans les deux).
+    const siteShiftIds = query.siteId
+      ? new Set(assignments.filter((a) => a.shift.siteId === query.siteId).map((a) => a.shift.id))
+      : null;
     return {
-      violations,
+      violations: siteShiftIds ? violations.filter((v) => v.shiftIds.some((id) => siteShiftIds.has(id))) : violations,
       missingContract: users.filter((u) => !u.contractType).map((u) => u.id),
     };
   }
@@ -168,6 +176,7 @@ export class ComplianceService {
         shift: {
           select: {
             id: true,
+            siteId: true,
             startsAt: true,
             endsAt: true,
             status: true,

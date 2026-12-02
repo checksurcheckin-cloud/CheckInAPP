@@ -244,13 +244,21 @@ export function checkEmployee(input: CheckInput): Violation[] {
         );
       }
     } else if (!l.params.nightWorkAllowed && overlapsDailyWindow(l, 20 * 60, DAY_MINUTES + 6 * 60)) {
+      // Des prestations entre 6 h et 24 h (ou qui commencent à 5 h au plus
+      // tôt) ne sont pas du travail de nuit au sens strict : seul un shift qui
+      // passe minuit ou commence avant 5 h est signalé. Une fin entre 20 h et
+      // minuit reste un simple rappel (heures d'ouverture, règlement de
+      // travail).
+      const trueNight = overlapsDailyWindow(l, 0, 5 * 60);
       push(
         {
           ruleId: 'night',
-          severity: 'warning',
+          severity: trueNight ? 'warning' : 'info',
           shiftIds: ids,
           date: l.day,
-          message: 'Travail entre 20 h et 6 h : interdit sauf dérogation pour ce secteur.',
+          message: trueNight
+            ? 'Travail de nuit (après minuit ou avant 5 h) : interdit sauf dérogation pour ce secteur.'
+            : 'Fin après 20 h : pas du travail de nuit (prestations entre 6 h et 24 h), mais vérifiez les heures d’ouverture et le règlement de travail.',
           legalRef: 'Loi sur le travail, art. 35-36',
           toValidate: l.toValidate.includes('nightWorkAllowed'),
         },

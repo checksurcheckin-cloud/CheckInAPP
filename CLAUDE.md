@@ -1008,14 +1008,16 @@ Cible : PME de 20-100 employés par site.
       shifts de l'employé tous sites confondus (limites personnelles), avec
       une marge de 8 jours autour de la période (repos) et toute l'année pour
       un étudiant (contingent). `GET /compliance?siteId&from&to` (45 jours
-      max, admin/manager, lecture libre comme le planning).
+      max, admin/manager, lecture libre comme le planning) — calculé sur tous
+      les sites mais affiché par site : seules les alertes qui touchent au
+      moins un shift du site demandé sont renvoyées.
     - **Règles** : 8 h/j et 40 h/sem (avertissement : seulement avec un régime
       flexible au règlement de travail), 11 h/j et 50 h/sem (infraction),
       11 h de repos entre deux journées (une coupure le même jour n'en est pas
       une), 35 h de repos hebdomadaire, prestation minimale 3 h (2 h temps
       partiel CP 302), pause au-delà de 6 h (rappel), dimanche (commerce :
       8 h – midi sauf dérogation ; horeca/transport : repos compensatoire dans
-      les 6 jours), nuit 20 h – 6 h (commerce : à vérifier), mineurs (8 h,
+      les 6 jours), nuit (commerce : avertissement seulement si le shift passe minuit ou commence avant 5 h — des prestations entre 6 h et 24 h ne sont pas du travail de nuit ; une fin entre 20 h et minuit n'est qu'un rappel `info` ; à vérifier ; les mineurs gardent l'interdiction stricte 20 h – 6 h), mineurs (8 h,
       40 h, 12 h de repos, ni nuit ni dimanche), délai de communication d'un
       temps partiel (7 jours ouvrables, 3 en CP 302 — seulement pour un
       brouillon, « si publié maintenant »), heures complémentaires (rappel),

@@ -28,6 +28,7 @@ describe('ComplianceService', () => {
         userId: 'u1',
         shift: {
           id: 's1',
+          siteId: 'site-1',
           startsAt: new Date('2026-11-16T07:00:00Z'),
           endsAt: new Date('2026-11-16T20:00:00Z'),
           status: 'published',
@@ -49,6 +50,30 @@ describe('ComplianceService', () => {
     expect(prisma.shiftAssignment.findMany.mock.calls[1][0].where.shift.site).toEqual({ companyId: 'company-a' });
     expect(report.violations.map((v) => v.ruleId)).toContain('daily_absolute');
     expect(report.missingContract).toEqual(['u1']);
+  });
+
+  it('computes on every site but returns only the alerts touching the requested site', async () => {
+    const at = (id: string, siteId: string, start: string, end: string) => ({
+      userId: 'u1',
+      shift: {
+        id,
+        siteId,
+        startsAt: new Date(start),
+        endsAt: new Date(end),
+        status: 'published',
+        site: { timezone: 'Europe/Brussels', jointCommittee: null, company: { jointCommittee: '302' } },
+      },
+    });
+    prisma.shiftAssignment.findMany.mockResolvedValueOnce([{ userId: 'u1' }]).mockResolvedValueOnce([
+      // Lundi à Bruxelles (normal), mardi à Ixelles (13 h : infraction).
+      at('bxl', 'site-1', '2026-11-16T08:00:00Z', '2026-11-16T15:00:00Z'),
+      at('ixl', 'site-2', '2026-11-17T07:00:00Z', '2026-11-17T20:00:00Z'),
+    ]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'u1', contractType: 'full_time', weeklyContractHours: 38, birthDate: null }]);
+
+    const report = await service.check('company-a', { ...query, siteId: 'site-1' });
+    expect(report.violations.flatMap((v) => v.shiftIds)).not.toContain('ixl');
+    expect(report.violations.map((v) => v.ruleId)).not.toContain('daily_absolute');
   });
 
   it('rejects an inverted or oversized range', async () => {

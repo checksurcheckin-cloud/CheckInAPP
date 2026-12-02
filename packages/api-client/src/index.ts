@@ -384,7 +384,8 @@ export class ApiClient {
 
   // Recalcule les brouillons depuis le pointage et les absences.
   recomputeWorkEntries(range: { from: string; to: string; siteId?: string }) {
-    return this.request<{ created: number; updated: number; removed: number }>('POST', '/work-entries/recompute', range);
+    // skippedSites : magasins dont le mois est clôturé, laissés tels quels.
+    return this.request<{ created: number; updated: number; removed: number; skippedSites: string[] }>('POST', '/work-entries/recompute', range);
   }
 
   createWorkEntry(payload: CreateWorkEntryPayload) {
@@ -423,38 +424,38 @@ export class ApiClient {
     return this.request<{ created: number; updated: number; removed: number }>('POST', '/work-entries/regularize', payload);
   }
 
-  acknowledgeWorkAnomaly(key: string, comment: string) {
-    return this.request<{ key: string }>('POST', '/work-entries/anomalies/ack', { key, comment });
+  acknowledgeWorkAnomaly(key: string, comment: string, siteId?: string) {
+    return this.request<{ key: string }>('POST', '/work-entries/anomalies/ack', { key, comment, ...(siteId ? { siteId } : {}) });
   }
 
   // ---- Export vers le secrétariat social (admin, décision #46) ----
-  getPayrollExportPreview(month: string) {
-    return this.request<PayrollExportPreview>('GET', `/payroll-exports/month/${month}`);
+  getPayrollExportPreview(month: string, siteId: string) {
+    return this.request<PayrollExportPreview>('GET', `/payroll-exports/month/${month}/sites/${siteId}`);
   }
 
-  createPayrollExport(month: string) {
-    return this.request<PayrollExportSummary & { content: string }>('POST', `/payroll-exports/month/${month}`);
+  createPayrollExport(month: string, siteId: string) {
+    return this.request<PayrollExportSummary & { content: string }>('POST', `/payroll-exports/month/${month}/sites/${siteId}`);
   }
 
   downloadPayrollExport(id: string) {
     return this.request<{ fileName: string; content: string; fileHash: string }>('GET', `/payroll-exports/${id}/download`);
   }
 
-  // ---- Périodes de paie (décision #45) ----
-  getPayPeriod(month: string) {
-    return this.request<PayPeriod>('GET', `/pay-periods/${month}`);
+  // ---- Périodes de paie, par magasin (décision #45) ----
+  getPayPeriods(month: string) {
+    return this.request<PayPeriod[]>('GET', `/pay-periods/${month}`);
   }
 
-  reviewPayPeriod(month: string) {
-    return this.request<PayPeriod>('POST', `/pay-periods/${month}/review`);
+  reviewPayPeriod(month: string, siteId: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/sites/${siteId}/review`);
   }
 
-  closePayPeriod(month: string) {
-    return this.request<PayPeriod>('POST', `/pay-periods/${month}/close`);
+  closePayPeriod(month: string, siteId: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/sites/${siteId}/close`);
   }
 
-  reopenPayPeriod(month: string, comment: string) {
-    return this.request<PayPeriod>('POST', `/pay-periods/${month}/reopen`, { comment });
+  reopenPayPeriod(month: string, siteId: string, comment: string) {
+    return this.request<PayPeriod>('POST', `/pay-periods/${month}/sites/${siteId}/reopen`, { comment });
   }
 
   getWorkEntryHistory(id: string) {

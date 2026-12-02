@@ -242,8 +242,11 @@ export interface WorkEntryAnomaly {
 // Période de paie (décision #45) : un mois par entreprise.
 export type PayPeriodStatus = 'open' | 'in_review' | 'closed' | 'reopened';
 
+// Période de paie d'UN magasin (la clôture se fait par magasin).
 export interface PayPeriod {
   month: string; // "2026-11"
+  siteId: string;
+  siteName: string;
   from: string;
   to: string;
   status: PayPeriodStatus;
@@ -253,8 +256,15 @@ export interface PayPeriod {
   reopenedBy: string | null;
   reopenedAt: string | null;
   reopenReason: string | null;
-  // Ce qui empêche la clôture (null pour un mois clôturé ou à venir).
-  checklist: { drafts: number; notComputed: number; openAnomalies: number } | null;
+  // Ce qui empêche la clôture de ce magasin (null pour un mois clôturé ou à
+  // venir).
+  checklist: {
+    drafts: number;
+    notComputed: number;
+    openAnomalies: number;
+    // Prestations sans magasin ce mois-là : elles bloquent tous les magasins.
+    unassigned: { count: number; employees: string[] } | null;
+  } | null;
 }
 
 export interface WorkEntryAudit {
@@ -290,6 +300,7 @@ export interface UpdateWorkEntryPayload {
 // Export vers le secrétariat social (décision #46).
 export interface PayrollExportSummary {
   id: string;
+  siteId: string | null;
   month: string;
   format: string;
   fileName: string;
@@ -302,6 +313,8 @@ export interface PayrollExportSummary {
 
 export interface PayrollExportPreview {
   month: string;
+  siteId: string;
+  siteName: string;
   periodStatus: PayPeriodStatus;
   rowCount: number;
   // Premières lignes, colonnes de la spec (matricule … motif).

@@ -1275,6 +1275,9 @@ Cible : PME de 20-100 employés par site.
       15 min de plus que le prévu, la ligne `PREST_NORM` est signalée ; le
       manager choisit « Reconnaître des heures sup » : `HS`, `HS_VOL` ou
       `HS_HORECA` (CP 302), les heures choisies sortent de `PREST_NORM`.
+      Une ligne `HS`/`HS_VOL`/`HS_HORECA` (non écartée) ce jour-là règle
+      l'anomalie « heures sup possibles » : elle disparaît, pour qu'on ne
+      puisse pas reconnaître deux fois les mêmes heures.
     - **Anomalies** (`GET /work-entries/anomalies`, calculées à la volée,
       non stockées) : départ non pointé, shift prévu (publié, terminé) sans
       pointage ni absence, pointage sans shift prévu, heures sup possibles.
@@ -1303,36 +1306,54 @@ Cible : PME de 20-100 employés par site.
       les anomalies.
     - Clôture des mois : décision #45 ; export : décision #46.
 
-45. **Clôture des périodes de paie : c'est le mois qui porte le verrou.**
-    `PayPeriod` (`companyId`, `month` "2026-11", unique) : `open` (aucune
-    ligne) → `in_review` (l'admin annonce la clôture) → `closed` →
-    `reopened`. `src/pay-periods`, lecture admin/manager, actions **admin
-    uniquement** (toute l'entreprise est concernée).
+45. **Clôture des périodes de paie : PAR MAGASIN, c'est le mois du magasin
+    qui porte le verrou.** `PayPeriod` (`companyId`, `siteId`, `month`
+    "2026-11", unique sur les trois) : `open` (aucune ligne) → `in_review`
+    (l'admin annonce la clôture) → `closed` → `reopened`. Chaque magasin
+    clôture à son rythme (demande explicite). `src/pay-periods`, lecture
+    admin/manager (`GET /pay-periods/:month` = un objet par magasin, ses
+    magasins pour un manager limité), actions **admin uniquement**
+    (`POST /pay-periods/:month/sites/:siteId/review|close|reopen`). Migration :
+    une ancienne période d'entreprise a été recopiée pour chaque magasin.
     - **Clôture refusée (409, message détaillé)** tant que le mois n'est pas
-      terminé, ou que la liste de contrôle n'est pas vide
-      (`WorkEntriesService.closingChecklist`, toute l'entreprise) :
-      prestations que le calcul produirait mais pas encore calculées,
-      brouillons, anomalies ni résolues ni **marquées traitées**.
+      terminé, ou que la liste de contrôle du magasin n'est pas vide
+      (`WorkEntriesService.closingChecklist`, calculée une fois pour toute
+      l'entreprise puis lue par magasin — `bySite`) : prestations que le
+      calcul produirait mais pas encore calculées, brouillons, anomalies ni
+      résolues ni **marquées traitées**. Plus les prestations **sans
+      magasin** (employé rattaché à aucun) : elles ne seraient dans aucune
+      clôture ni aucun export, donc elles bloquent tous les magasins jusqu'à
+      ce que l'employé soit rattaché dans Équipe et le mois recalculé (le
+      recalcul met à jour le magasin d'une ligne calculée). Une prestation
+      manuelle exige un magasin (celui de l'employé par défaut, sinon 400).
     - **Anomalie « traitée »** (`WorkAnomalyAck`, clé `type:employé:jour`,
-      `POST /work-entries/anomalies/ack`, motif obligatoire, périmètre
-      manager vérifié) : pour une anomalie légitime (renfort sans shift,
-      heures sup refusées…) — elle reste affichée, grisée, avec son motif.
-    - **Verrou côté serveur** (`WorkEntriesService.ensureOpen`) : dans un
-      mois clôturé, recalcul, ajout, correction, mise à l'écart,
-      validation, dévalidation et acquittement d'anomalie sont refusés
-      (409) — pas seulement masqués à l'écran. Les pointages et absences
-      bruts restent saisissables, mais ne changent plus aucune prestation.
+      `POST /work-entries/anomalies/ack` avec le `siteId` de l'anomalie,
+      motif obligatoire, périmètre manager vérifié) : pour une anomalie
+      légitime (renfort sans shift, heures sup refusées…) — elle reste
+      affichée, grisée, avec son motif.
+    - **Verrou côté serveur** (`WorkEntriesService.ensureOpen`, par
+      `{date, siteId}`) : une prestation d'un magasin clôturé ce mois-là ne
+      bouge plus (ajout, correction, mise à l'écart, validation,
+      dévalidation, régularisation, acquittement — 409) ; une prestation
+      sans magasin est figée dès qu'un magasin a clôturé ce mois. Le recalcul
+      « tous les magasins » **saute** les magasins clôturés
+      (`skippedSites`) ; un seul magasin demandé et clôturé = 409. Les
+      pointages et absences bruts restent saisissables, mais ne changent plus
+      aucune prestation du magasin clôturé.
     - **Réouverture** : admin, motif obligatoire, tracée (`AuditLog`
-      `pay_period_reopened` ; la clôture aussi : `pay_period_closed`) ; les
-      corrections suivantes passent par l'historique des prestations, et le
-      prochain export sera rectificatif.
-    - web-manager : bandeau « Période de paie » en haut de Prestations
-      (statut, liste de contrôle, Mettre en revue / Clôturer le mois /
-      Rouvrir) ; mois clôturé = actions masquées ou désactivées.
+      `pay_period_reopened` ; la clôture aussi : `pay_period_closed`, avec
+      `siteId`) ; les corrections suivantes passent par l'historique des
+      prestations, et le prochain export du magasin sera rectificatif.
+    - web-manager : un bandeau « Période de paie · <magasin> » par magasin
+      affiché en haut de Prestations (statut, liste de contrôle, Calculer ce
+      magasin / Mettre en revue / Clôturer <magasin> / Rouvrir) ; les lignes
+      d'un magasin clôturé n'ont plus d'actions, celles des autres oui.
 
 46. **Export vers le secrétariat social : CSV générique, mois clôturé
-    seulement, rien ne part en silence.** `src/payroll-exports`, admin
-    uniquement. Format de la spec (`checkin-csv-v1`,
+    seulement, rien ne part en silence — par magasin.** `src/payroll-exports`,
+    admin uniquement, `…/payroll-exports/month/:month/sites/:siteId`
+    (`PayrollExport.siteId`, null pour les exports d'entreprise d'avant la
+    clôture par magasin ; fichier `checkin-prestations-<magasin>-<mois>.csv`). Format de la spec (`checkin-csv-v1`,
     `payroll-export-builder.ts`, fonctions pures) : une ligne par salarié,
     jour et code — `matricule_externe, nom, statut, date, code_checkin,
     code_externe, quantite, unite, motif` —, CSV UTF-8 avec BOM (Excel),

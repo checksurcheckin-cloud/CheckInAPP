@@ -57,7 +57,7 @@ describe('WorkEntriesService', () => {
         delete: jest.fn(),
       },
       workEntryAudit: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
-      payPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      payPeriod: { findMany: jest.fn().mockResolvedValue([]) },
       workAnomalyAck: { findMany: jest.fn().mockResolvedValue([]), upsert: jest.fn() },
     };
     realtime = { emitToCompany: jest.fn() };
@@ -89,7 +89,7 @@ describe('WorkEntriesService', () => {
     );
     expect(created.filter((c) => c.code === 'MALADIE')).toHaveLength(2);
     expect(created.some((c) => c.code === 'SUPP_NUIT')).toBe(false);
-    expect(result).toEqual({ created: 3, updated: 0, removed: 0 });
+    expect(result).toEqual({ created: 3, updated: 0, removed: 0, skippedSites: [] });
     // Chaque création est tracée.
     expect(prisma.workEntryAudit.create).toHaveBeenCalledTimes(3);
     expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'work-entries:changed');
@@ -97,6 +97,8 @@ describe('WorkEntriesService', () => {
 
   it('never overwrites a validated or hand-corrected line, and removes stale computed drafts', async () => {
     prisma.workEntry.findMany
+      // Heures sup déjà reconnues (analyse).
+      .mockResolvedValueOnce([])
       // Lignes existantes de la période.
       .mockResolvedValueOnce([
         { id: 'stale', origin: 'computed', status: 'draft', sourceKey: 'u-3:2026-11-17:PREST_NORM', code: 'PREST_NORM', quantity: 4, unit: 'hours', date: D('2026-11-17') },
@@ -124,6 +126,17 @@ describe('WorkEntriesService', () => {
       ['shift_without_clock_in', 'u-3', '2026-11-18'],
     ]);
     expect(anomalies[0].detail).toContain("2 h d'heures sup possibles");
+  });
+
+  it('drops the possible-overtime anomaly once overtime is recognized on that day', async () => {
+    prisma.workEntry.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(where.code ? [{ userId: 'u-1', date: D('2026-11-16') }] : []),
+    );
+    const anomalies = await service.anomalies(manager, range);
+    expect(anomalies.map((a) => a.kind)).toEqual(['shift_without_clock_in']);
+    expect(prisma.workEntry.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ companyId: 'company-a', code: { in: ['HS', 'HS_VOL', 'HS_HORECA'] }, status: { not: 'dismissed' } }) }),
+    );
   });
 
   it('reports a forgotten clock-out once, not also as a shift without clock-in', async () => {
@@ -204,19 +217,54 @@ describe('WorkEntriesService', () => {
     expect(result).toEqual({ validated: 1 });
   });
 
-  it('refuses any write in a closed month, on the server side', async () => {
-    prisma.payPeriod.findFirst.mockResolvedValue({ month: '2026-11', status: 'closed' });
-    await expect(service.recompute(manager, range)).rejects.toThrow('La période novembre 2026 est clôturée');
+  it('refuses any write in a month closed for that site, on the server side', async () => {
+    prisma.payPeriod.findMany.mockResolvedValue([{ month: '2026-11', siteId: 'site-a' }]);
+    await expect(service.recompute(manager, range)).rejects.toThrow('La période de Ixelles est clôturée');
     await expect(
       service.create(manager, { userId: 'u-1', date: '2026-11-17', code: 'PREST_NORM', quantity: 1, unit: 'hours', comment: 'Oubli' }),
     ).rejects.toThrow('clôturée');
-    prisma.workEntry.findFirst.mockResolvedValue({ id: 'we-1', companyId: 'company-a', status: 'validated', date: D('2026-11-16'), code: 'PREST_NORM', unit: 'hours' });
+    prisma.workEntry.findFirst.mockResolvedValue({
+      id: 'we-1',
+      companyId: 'company-a',
+      siteId: 'site-a',
+      status: 'validated',
+      date: D('2026-11-16'),
+      code: 'PREST_NORM',
+      unit: 'hours',
+    });
     await expect(service.unvalidate(manager, 'we-1', 'erreur')).rejects.toThrow('clôturée');
-    expect(prisma.payPeriod.findFirst).toHaveBeenCalledWith({
+    expect(prisma.payPeriod.findMany).toHaveBeenCalledWith({
       where: { companyId: 'company-a', month: { in: ['2026-11'] }, status: 'closed' },
+      select: { month: true, siteId: true },
     });
     expect(prisma.workEntry.create).not.toHaveBeenCalled();
     expect(prisma.workEntry.update).not.toHaveBeenCalled();
+  });
+
+  it('closes per site: another site closed does not lock this one, but locks a line without site', async () => {
+    prisma.payPeriod.findMany.mockResolvedValue([{ month: '2026-11', siteId: 'site-b' }]);
+    await service.create(manager, { userId: 'u-1', date: '2026-11-17', code: 'PREST_NORM', quantity: 1, unit: 'hours', comment: 'Oubli' });
+    expect(prisma.workEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ siteId: 'site-a' }) });
+
+    prisma.workEntry.findFirst.mockResolvedValue({ id: 'we-2', companyId: 'company-a', siteId: null, status: 'draft', date: D('2026-11-16'), code: 'MALADIE', unit: 'days' });
+    await expect(service.dismiss(manager, 'we-2', 'doublon')).rejects.toThrow('clôturée');
+  });
+
+  it('recomputes all sites but leaves the closed ones untouched', async () => {
+    prisma.site.findMany.mockResolvedValue([site, { id: 'site-b', name: 'Wavre', timezone: 'Europe/Brussels' }]);
+    prisma.payPeriod.findMany.mockResolvedValue([{ month: '2026-11', siteId: 'site-b' }]);
+    const result = await service.recompute(manager, range);
+    expect(result.skippedSites).toEqual(['Wavre']);
+    expect(result.created).toBe(3);
+    // Seuls les pointages des magasins ouverts sont relus.
+    expect(prisma.timeEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ siteId: { in: ['site-a'] } }) }));
+  });
+
+  it('requires a site for a manual line when the employee has none', async () => {
+    prisma.user.findFirst.mockResolvedValue({ id: 'u-3', siteId: null });
+    await expect(
+      service.create(manager, { userId: 'u-3', date: '2026-11-17', code: 'PREST_NORM', quantity: 1, unit: 'hours', comment: 'Oubli' }),
+    ).rejects.toThrow('Choisissez le magasin');
   });
 
   it('marks an anomaly as handled, with a reason, and reports it as such', async () => {
@@ -238,11 +286,26 @@ describe('WorkEntriesService', () => {
   });
 
   it('lists what blocks the closing: drafts, missing computation, open anomalies', async () => {
-    prisma.workEntry.count = jest.fn().mockResolvedValue(4);
-    prisma.workEntry.findMany.mockResolvedValueOnce([{ sourceKey: 'u-1:2026-11-16:PREST_NORM' }]);
+    prisma.workEntry.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.status === 'draft'
+          ? [...Array(3).fill({ siteId: 'site-a', userId: 'u-1' }), { siteId: null, userId: 'u-3' }]
+          : where.sourceKey
+            ? [{ sourceKey: 'u-1:2026-11-16:PREST_NORM' }]
+            : [],
+      ),
+    );
+    const everyone = await prisma.user.findMany();
+    prisma.user.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(everyone.filter((u: { id: string }) => !where.id || where.id.in.includes(u.id))),
+    );
     const checklist = await service.closingChecklist('company-a', '2026-11-16', '2026-11-22');
     // Calculées : PREST_NORM u-1, MALADIE x2 -> 2 manquantes. Anomalies : 2.
-    expect(checklist).toEqual({ drafts: 4, notComputed: 2, openAnomalies: 2 });
+    // Par magasin ; un brouillon sans magasin à part (bloque tous les magasins).
+    expect(checklist).toEqual({
+      bySite: [{ siteId: 'site-a', siteName: 'Ixelles', drafts: 3, notComputed: 2, openAnomalies: 2 }],
+      unassigned: { drafts: 1, notComputed: 0, employees: ['Eric Dubois'] },
+    });
     expect(prisma.site.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 'company-a' } }));
   });
 
@@ -324,7 +387,7 @@ describe('WorkEntriesService', () => {
         service.regularize(manager, { userId: 'u-3', siteId: 'site-of-b', date: '2026-11-18', action: 'unjustified', hours: 4, comment: 'x x x' }),
       ).rejects.toBeInstanceOf(NotFoundException);
 
-      prisma.payPeriod.findFirst.mockResolvedValue({ month: '2026-11', status: 'closed' });
+      prisma.payPeriod.findMany.mockResolvedValue([{ month: '2026-11', siteId: 'site-a' }]);
       await expect(
         service.regularize(manager, { userId: 'u-3', siteId: 'site-a', date: '2026-11-18', action: 'unjustified', hours: 4, comment: 'x x x' }),
       ).rejects.toThrow('clôturée');

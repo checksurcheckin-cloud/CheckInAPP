@@ -14,6 +14,9 @@ const MAX_RANGE_DAYS = 62;
 // Au-delà de cet écart avec le planning, des heures sup sont possibles :
 // signalées, jamais déduites (décision #44 — le manager choisit le code).
 export const OVERTIME_THRESHOLD_MINUTES = 15;
+// Codes d'heures sup : une ligne avec l'un d'eux règle l'anomalie
+// « heures sup possibles » du jour.
+export const OVERTIME_CODES = ['HS', 'HS_VOL', 'HS_HORECA'];
 
 const CATALOG = new Map(PAY_CODE_CATALOG.map((c) => [c.code, c]));
 // Absence acceptée (décision #42) -> code de prestation.
@@ -58,12 +61,24 @@ export interface Anomaly {
   acknowledged?: { comment: string; by: string; at: Date };
 }
 
-export interface ClosingChecklist {
+export interface SiteChecklist {
+  siteId: string;
+  siteName: string;
   drafts: number;
   // Prestations que le calcul produirait mais qui n'existent pas encore.
   notComputed: number;
-  // Anomalies ni résolues ni marquées « traitées ».
+  // Anomalies ni résolues ni marquées « traitée ».
   openAnomalies: number;
+}
+
+export interface ClosingChecklist {
+  // Par magasin (seulement ceux qui ont quelque chose) : chacun clôture son
+  // mois.
+  bySite: SiteChecklist[];
+  // Prestations sans magasin (employé rattaché à aucun magasin) : elles ne
+  // seraient dans aucune clôture ni aucun export, donc elles bloquent la
+  // clôture de tous les magasins tant qu'elles ne sont pas rattachées.
+  unassigned: { drafts: number; notComputed: number; employees: string[] };
 }
 
 const USER_SELECT = { select: { id: true, firstName: true, lastName: true, siteId: true, contractType: true, payrollStatus: true } } as const;
@@ -104,12 +119,15 @@ export class WorkEntriesService {
 
   // Anomalie légitime (pointage sans shift prévu, heures sup non reconnues…)
   // : marquée « traitée » avec un motif, elle ne bloque plus la clôture.
-  async acknowledge(user: AuthenticatedUser, key: string, comment: string) {
+  async acknowledge(user: AuthenticatedUser, key: string, comment: string, siteId?: string) {
     const match = /^(missing_clock_out|shift_without_clock_in|clock_in_without_shift|overtime_possible):([0-9a-f-]{36}):(\d{4}-\d{2}-\d{2})$/.exec(key);
     if (!match) throw new BadRequestException('Anomalie inconnue');
     const owner = await this.prisma.user.findFirst({ where: { id: match[2], companyId: user.companyId }, select: { id: true } });
     if (!owner) throw new NotFoundException('Utilisateur introuvable');
-    await this.ensureOpen(user.companyId, [match[3]]);
+    if (siteId && !(await this.prisma.site.findFirst({ where: { id: siteId, companyId: user.companyId }, select: { id: true } }))) {
+      throw new NotFoundException('Site introuvable');
+    }
+    await this.ensureOpen(user.companyId, [{ date: match[3], siteId: siteId ?? null }]);
     await this.prisma.workAnomalyAck.upsert({
       where: { companyId_key: { companyId: user.companyId, key } },
       create: { companyId: user.companyId, key, comment: comment.trim(), by: user.userId },
@@ -119,26 +137,57 @@ export class WorkEntriesService {
     return { key };
   }
 
-  // Ce qui empêche de clôturer [from, to] pour toute l'entreprise
-  // (décision #45).
+  // Ce qui empêche de clôturer [from, to], magasin par magasin
+  // (décision #45). Calculé pour toute l'entreprise en une fois.
   async closingChecklist(companyId: string, from: string, to: string): Promise<ClosingChecklist> {
     const sites = (
       await this.prisma.site.findMany({ where: { companyId }, select: { id: true, name: true, timezone: true } })
     ).map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));
-    const [{ desired, anomalies }, drafts] = await Promise.all([
+    const [{ desired, anomalies }, draftEntries] = await Promise.all([
       this.analyze(companyId, sites, from, to),
-      this.prisma.workEntry.count({ where: { companyId, status: 'draft', date: { gte: dayUtc(from), lte: dayUtc(to) } } }),
+      this.prisma.workEntry.findMany({
+        where: { companyId, status: 'draft', date: { gte: dayUtc(from), lte: dayUtc(to) } },
+        select: { siteId: true, userId: true },
+      }),
     ]);
     const existing = await this.prisma.workEntry.findMany({
       where: { companyId, sourceKey: { in: desired.map((d) => d.key) } },
       select: { sourceKey: true },
     });
     const have = new Set(existing.map((e) => e.sourceKey));
-    const acked = await this.withAcks(companyId, anomalies);
+    const missing = desired.filter((d) => !have.has(d.key));
+    const open = (await this.withAcks(companyId, anomalies)).filter((a) => !a.acknowledged);
+
+    const nameOf = new Map(sites.map((s) => [s.id, s.name]));
+    const bySite = new Map<string, SiteChecklist>();
+    const unassigned = { drafts: 0, notComputed: 0, userIds: new Set<string>() };
+    const bump = (siteId: string | null, userId: string, field: 'drafts' | 'notComputed' | 'openAnomalies') => {
+      if (!siteId) {
+        if (field !== 'openAnomalies') unassigned[field]++;
+        unassigned.userIds.add(userId);
+        return;
+      }
+      const row = bySite.get(siteId) ?? { siteId, siteName: nameOf.get(siteId) ?? '', drafts: 0, notComputed: 0, openAnomalies: 0 };
+      row[field]++;
+      bySite.set(siteId, row);
+    };
+    draftEntries.forEach((e) => bump(e.siteId, e.userId, 'drafts'));
+    missing.forEach((d) => bump(d.siteId, d.userId, 'notComputed'));
+    open.forEach((a) => bump(a.siteId, a.userId, 'openAnomalies'));
+    const people = unassigned.userIds.size
+      ? await this.prisma.user.findMany({
+          where: { companyId, id: { in: [...unassigned.userIds] } },
+          select: { firstName: true, lastName: true },
+        })
+      : [];
+
     return {
-      drafts,
-      notComputed: desired.filter((d) => !have.has(d.key)).length,
-      openAnomalies: acked.filter((a) => !a.acknowledged).length,
+      bySite: [...bySite.values()].sort((a, b) => a.siteName.localeCompare(b.siteName)),
+      unassigned: {
+        drafts: unassigned.drafts,
+        notComputed: unassigned.notComputed,
+        employees: people.map((u) => `${u.firstName} ${u.lastName}`).sort(),
+      },
     };
   }
 
@@ -160,10 +209,25 @@ export class WorkEntriesService {
   // quelle.
   async recompute(user: AuthenticatedUser, query: WorkEntryRangeDto) {
     const { from, to } = this.range(query.from, query.to);
-    await this.ensureOpen(user.companyId, [from, to]);
-    const sites = await this.sites(user, query.siteId);
+    const closed = await this.closedSites(user.companyId, [from, to]);
+    const lockedAnywhere = (siteId: string | null) =>
+      [...closed.keys()].some((month) => this.isLocked(closed, `${month}-01`, siteId));
+    const scoped = await this.sites(user, query.siteId);
+    // Les magasins clôturés sont laissés tels quels ; un seul magasin demandé
+    // et clôturé = refus explicite.
+    const sites = scoped.filter((s) => !lockedAnywhere(s.id));
+    const skippedSites = scoped.filter((s) => lockedAnywhere(s.id)).map((s) => s.name);
+    if (sites.length === 0 && scoped.length > 0) {
+      throw new ConflictException(
+        `La période de ${skippedSites.join(', ')} est clôturée : plus aucune prestation ne peut y être recalculée sans réouverture par un admin.`,
+      );
+    }
     const siteIds = sites.map((s) => s.id);
-    const { desired, scopeUserIds } = await this.analyze(user.companyId, sites, from, to);
+    const analysis = await this.analyze(user.companyId, sites, from, to);
+    const scopeUserIds = analysis.scopeUserIds;
+    // Une absence peut tomber sur le magasin d'un employé hors de ceux
+    // calculés ici : jamais dans un magasin clôturé.
+    const desired = analysis.desired.filter((d) => !this.isLocked(closed, d.date, d.siteId));
 
     const existing = await this.prisma.workEntry.findMany({
       where: {
@@ -208,6 +272,7 @@ export class WorkEntriesService {
         created++;
       } else if (current.origin === 'computed' && current.status === 'draft') {
         if (
+          current.siteId !== d.siteId ||
           current.quantity !== d.quantity ||
           current.reason !== d.reason ||
           JSON.stringify(current.meta) !== JSON.stringify(d.meta)
@@ -226,27 +291,34 @@ export class WorkEntriesService {
     const wanted = new Set(desired.map((d) => d.key));
     for (const e of existing) {
       if (e.origin !== 'computed' || e.status !== 'draft' || (e.sourceKey && wanted.has(e.sourceKey))) continue;
+      if (this.isLocked(closed, utcKey(e.date), e.siteId)) continue;
       await this.prisma.workEntry.delete({ where: { id: e.id } });
       await this.audit(user, e.id, 'delete', snapshot(e), null, 'Recalcul : plus de pointage ni d’absence correspondants');
       removed++;
     }
     if (created + updated + removed > 0) this.changed(user.companyId);
-    return { created, updated, removed };
+    return { created, updated, removed, skippedSites };
   }
 
   async create(user: AuthenticatedUser, dto: CreateWorkEntryDto) {
     const definition = this.definition(dto.code, dto.unit, dto.reason);
-    await this.ensureOpen(user.companyId, [dto.date]);
     const employee = await this.prisma.user.findFirst({
       where: { id: dto.userId, companyId: user.companyId },
       select: { id: true, siteId: true },
     });
     if (!employee) throw new NotFoundException('Utilisateur introuvable');
+    const siteId = dto.siteId ?? employee.siteId;
+    // Clôture et export par magasin : une prestation doit en avoir un.
+    if (!siteId) throw new BadRequestException('Choisissez le magasin de cette prestation (employé rattaché à aucun magasin)');
+    if (dto.siteId && !(await this.prisma.site.findFirst({ where: { id: dto.siteId, companyId: user.companyId }, select: { id: true } }))) {
+      throw new NotFoundException('Site introuvable');
+    }
+    await this.ensureOpen(user.companyId, [{ date: dto.date, siteId }]);
     const entry = await this.prisma.workEntry.create({
       data: {
         companyId: user.companyId,
         userId: employee.id,
-        siteId: dto.siteId ?? employee.siteId,
+        siteId,
         date: dayUtc(dto.date),
         code: definition.code,
         quantity: dto.quantity,
@@ -265,7 +337,7 @@ export class WorkEntriesService {
   // recalcul ne l'écrase plus. Motif obligatoire (DTO).
   async update(user: AuthenticatedUser, id: string, dto: UpdateWorkEntryDto) {
     const current = await this.findOwned(user.companyId, id);
-    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
+    await this.ensureOpen(user.companyId, [{ date: utcKey(current.date), siteId: current.siteId }]);
     if (current.status !== 'draft') {
       throw new BadRequestException('Seule une prestation en brouillon se corrige (dévalidez-la d’abord)');
     }
@@ -292,7 +364,7 @@ export class WorkEntriesService {
   // recalcul ne la recrée pas, et pour l'historique.
   async dismiss(user: AuthenticatedUser, id: string, comment: string) {
     const current = await this.findOwned(user.companyId, id);
-    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
+    await this.ensureOpen(user.companyId, [{ date: utcKey(current.date), siteId: current.siteId }]);
     if (current.status !== 'draft') throw new BadRequestException('Seule une prestation en brouillon peut être écartée');
     const entry = await this.prisma.workEntry.update({ where: { id }, data: { status: 'dismissed' } });
     await this.audit(user, id, 'dismiss', snapshot(current), snapshot(entry), comment);
@@ -304,7 +376,7 @@ export class WorkEntriesService {
     const entries = await this.prisma.workEntry.findMany({
       where: { id: { in: ids }, companyId: user.companyId, status: 'draft' },
     });
-    await this.ensureOpen(user.companyId, entries.map((e) => utcKey(e.date)));
+    await this.ensureOpen(user.companyId, entries.map((e) => ({ date: utcKey(e.date), siteId: e.siteId })));
     const now = new Date();
     for (const e of entries) {
       const entry = await this.prisma.workEntry.update({
@@ -319,7 +391,7 @@ export class WorkEntriesService {
 
   async unvalidate(user: AuthenticatedUser, id: string, comment: string) {
     const current = await this.findOwned(user.companyId, id);
-    await this.ensureOpen(user.companyId, [utcKey(current.date)]);
+    await this.ensureOpen(user.companyId, [{ date: utcKey(current.date), siteId: current.siteId }]);
     if (current.status !== 'validated') throw new BadRequestException("Cette prestation n'est pas validée");
     const entry = await this.prisma.workEntry.update({
       where: { id },
@@ -341,7 +413,7 @@ export class WorkEntriesService {
   // jamais modifié — ou une prestation d'absence injustifiée, puis le jour
   // est recalculé : l'anomalie disparaît d'elle-même.
   async regularize(user: AuthenticatedUser, dto: RegularizeDto) {
-    await this.ensureOpen(user.companyId, [dto.date]);
+    await this.ensureOpen(user.companyId, [{ date: dto.date, siteId: dto.siteId }]);
     const [site, employee] = await Promise.all([
       this.prisma.site.findFirst({ where: { id: dto.siteId, companyId: user.companyId } }),
       this.prisma.user.findFirst({ where: { id: dto.userId, companyId: user.companyId }, select: { id: true } }),
@@ -474,6 +546,15 @@ export class WorkEntriesService {
     ]);
     const nameOf = new Map(users.map((u) => [u.id, `${u.firstName} ${u.lastName}`]));
     const inRange = (date: string) => date >= from && date <= to;
+    // Heures sup déjà reconnues (ligne HS…) : l'anomalie du jour est réglée.
+    const recognizedOvertime = new Set(
+      (
+        await this.prisma.workEntry.findMany({
+          where: { companyId, code: { in: OVERTIME_CODES }, status: { not: 'dismissed' }, date: { gte: dayUtc(from), lte: dayUtc(to) } },
+          select: { userId: true, date: true },
+        })
+      ).map((e) => `${e.userId}|${utcKey(e.date)}`),
+    );
 
     // Prévu : minutes planifiées par employé et par jour local.
     const planned = new Map<string, { minutes: number; siteId: string; shiftIds: string[] }>();
@@ -591,7 +672,7 @@ export class WorkEntriesService {
       push(userId, d.siteId, date, 'SUPP_SAM', toHours(d.saturday), 'hours');
       push(userId, d.siteId, date, 'SUPP_FERIE', toHours(d.holiday), 'hours');
       const site = siteById.get(d.siteId);
-      if (overtime > OVERTIME_THRESHOLD_MINUTES) {
+      if (overtime > OVERTIME_THRESHOLD_MINUTES && !recognizedOvertime.has(dk)) {
         anomalies.push({
           key: `overtime_possible:${userId}:${date}`,
           kind: 'overtime_possible',
@@ -688,23 +769,45 @@ export class WorkEntriesService {
     return site ? [site] : [];
   }
 
-  // Verrou de clôture (décision #45), appliqué côté serveur : aucune
-  // écriture sur une prestation d'un mois clôturé.
-  async ensureOpen(companyId: string, dates: string[]) {
-    const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
-    if (months.length === 0) return;
-    // Une période qui couvre plusieurs mois : tous ceux du milieu aussi.
-    const sorted = months.sort();
-    const all: string[] = [];
-    for (let m = sorted[0]; m <= sorted[sorted.length - 1]; m = nextMonth(m)) all.push(m);
-    const closed = await this.prisma.payPeriod.findFirst({
-      where: { companyId, month: { in: all }, status: 'closed' },
-    });
-    if (closed) {
+  // Verrou de clôture (décision #45), appliqué côté serveur et par magasin :
+  // aucune écriture sur une prestation d'un magasin dont le mois est
+  // clôturé. Une prestation sans magasin est verrouillée dès qu'un magasin
+  // a clôturé ce mois (elle ne peut de toute façon pas y être, voir
+  // closingChecklist).
+  async ensureOpen(companyId: string, items: { date: string; siteId: string | null }[]) {
+    if (items.length === 0) return;
+    const closed = await this.closedSites(companyId, items.map((i) => i.date));
+    const hit = items.find((i) => this.isLocked(closed, i.date, i.siteId));
+    if (hit) {
+      const names = hit.siteId
+        ? (await this.prisma.site.findFirst({ where: { id: hit.siteId, companyId }, select: { name: true } }))?.name
+        : null;
       throw new ConflictException(
-        `La période ${monthLabel(closed.month)} est clôturée : plus aucune prestation ne peut y être modifiée sans réouverture par un admin.`,
+        `La période ${monthLabel(hit.date.slice(0, 7))}${names ? ` de ${names}` : ''} est clôturée : plus aucune prestation ne peut y être modifiée sans réouverture par un admin.`,
       );
     }
+  }
+
+  // Magasins clôturés, par mois, pour les mois couverts par ces dates.
+  async closedSites(companyId: string, dates: string[]): Promise<Map<string, Set<string>>> {
+    const months = [...new Set(dates.map((d) => d.slice(0, 7)))].sort();
+    const map = new Map<string, Set<string>>();
+    if (months.length === 0) return map;
+    // Une période qui couvre plusieurs mois : tous ceux du milieu aussi.
+    const all: string[] = [];
+    for (let m = months[0]; m <= months[months.length - 1]; m = nextMonth(m)) all.push(m);
+    const rows = await this.prisma.payPeriod.findMany({
+      where: { companyId, month: { in: all }, status: 'closed' },
+      select: { month: true, siteId: true },
+    });
+    for (const r of rows) map.set(r.month, (map.get(r.month) ?? new Set()).add(r.siteId));
+    return map;
+  }
+
+  private isLocked(closed: Map<string, Set<string>>, date: string, siteId: string | null) {
+    const sites = closed.get(date.slice(0, 7));
+    if (!sites || sites.size === 0) return false;
+    return siteId === null ? true : sites.has(siteId);
   }
 
   private range(from: string, to: string) {

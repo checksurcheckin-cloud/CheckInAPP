@@ -72,6 +72,7 @@ describe('PayrollExportsService', () => {
 
   beforeEach(() => {
     prisma = {
+      site: { findFirst: jest.fn().mockResolvedValue({ id: 'site-a', name: 'Site Ixelles' }) },
       payPeriod: { findUnique: jest.fn().mockResolvedValue({ status: 'closed' }) },
       workEntry: {
         findMany: jest.fn().mockResolvedValue([
@@ -91,17 +92,27 @@ describe('PayrollExportsService', () => {
     service = new PayrollExportsService(prisma as never);
   });
 
-  it('exports only validated lines of the caller company, hashed and audited', async () => {
-    const result = await service.create(admin, '2026-11');
+  it('exports only validated lines of one site of the caller company, hashed and audited', async () => {
+    const result = await service.create(admin, 'site-a', '2026-11');
+    expect(prisma.payPeriod.findUnique).toHaveBeenCalledWith({
+      where: { companyId_siteId_month: { companyId: 'company-a', siteId: 'site-a', month: '2026-11' } },
+    });
     expect(prisma.workEntry.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { companyId: 'company-a', status: 'validated', date: { gte: D('2026-11-01'), lte: D('2026-11-30') } },
+        where: { companyId: 'company-a', siteId: 'site-a', status: 'validated', date: { gte: D('2026-11-01'), lte: D('2026-11-30') } },
       }),
     );
     expect(prisma.payCodeMapping.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 'company-a' } }));
     const data = prisma.payrollExport.create.mock.calls[0][0].data;
     expect(data).toEqual(
-      expect.objectContaining({ companyId: 'company-a', month: '2026-11', rowCount: 1, isCorrection: false, fileName: 'checkin-prestations-2026-11.csv' }),
+      expect.objectContaining({
+        companyId: 'company-a',
+        siteId: 'site-a',
+        month: '2026-11',
+        rowCount: 1,
+        isCorrection: false,
+        fileName: 'checkin-prestations-site-ixelles-2026-11.csv',
+      }),
     );
     expect(data.fileHash).toMatch(/^[0-9a-f]{64}$/);
     expect(result.content).toContain('000123,Dupont Marie,employe,2026-11-16,PREST_NORM,1000,8.00,heures,');
@@ -110,25 +121,29 @@ describe('PayrollExportsService', () => {
     });
   });
 
-  it('marks a second export of the same month as a correction', async () => {
+  it('marks a second export of the same site and month as a correction', async () => {
     prisma.payrollExport.count.mockResolvedValue(1);
-    await service.create(admin, '2026-11');
+    await service.create(admin, 'site-a', '2026-11');
+    expect(prisma.payrollExport.count).toHaveBeenCalledWith({ where: { companyId: 'company-a', siteId: 'site-a', month: '2026-11' } });
     expect(prisma.payrollExport.create.mock.calls[0][0].data).toEqual(
-      expect.objectContaining({ isCorrection: true, fileName: 'checkin-prestations-2026-11-rectificatif-1.csv' }),
+      expect.objectContaining({ isCorrection: true, fileName: 'checkin-prestations-site-ixelles-2026-11-rectificatif-1.csv' }),
     );
   });
 
-  it('refuses an open month, a blocking issue, an empty month or a bad month', async () => {
+  it('refuses an open month, a blocking issue, an empty month, a bad month or a site of another company', async () => {
     prisma.payPeriod.findUnique.mockResolvedValueOnce({ status: 'reopened' });
-    await expect(service.create(admin, '2026-11')).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.create(admin, 'site-a', '2026-11')).rejects.toBeInstanceOf(ConflictException);
 
     prisma.payCodeMapping.findMany.mockResolvedValueOnce([]);
-    await expect(service.create(admin, '2026-11')).rejects.toThrow('complétez les codes de paie');
+    await expect(service.create(admin, 'site-a', '2026-11')).rejects.toThrow('complétez les codes de paie');
 
     prisma.workEntry.findMany.mockResolvedValueOnce([]);
-    await expect(service.create(admin, '2026-11')).rejects.toThrow('Aucune prestation validée');
+    await expect(service.create(admin, 'site-a', '2026-11')).rejects.toThrow('Aucune prestation validée');
 
-    await expect(service.create(admin, '2026-1')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.create(admin, 'site-a', '2026-1')).rejects.toBeInstanceOf(BadRequestException);
+
+    prisma.site.findFirst.mockResolvedValueOnce(null);
+    await expect(service.create(admin, 'site-of-b', '2026-11')).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.payrollExport.create).not.toHaveBeenCalled();
   });
 

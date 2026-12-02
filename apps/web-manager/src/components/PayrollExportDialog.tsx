@@ -27,12 +27,23 @@ function saveFile(fileName: string, content: string) {
   URL.revokeObjectURL(url);
 }
 
-// Export du mois clôturé vers le secrétariat social (admin, décision #46) :
-// aperçu, ce qui bloque, puis le fichier — gardé avec son empreinte.
-export function PayrollExportDialog({ month, onClose }: { month: string; onClose: () => void }) {
+// Export du mois clôturé d'un magasin vers le secrétariat social (admin,
+// décision #46) : aperçu, ce qui bloque, puis le fichier — gardé avec son
+// empreinte.
+export function PayrollExportDialog({
+  month,
+  siteId,
+  siteName,
+  onClose,
+}: {
+  month: string;
+  siteId: string;
+  siteName: string;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
-  const key = [...queryKeys.workEntries, 'export', month];
-  const query = useQuery({ queryKey: key, queryFn: () => apiClient.getPayrollExportPreview(month) });
+  const key = [...queryKeys.workEntries, 'export', month, siteId];
+  const query = useQuery({ queryKey: key, queryFn: () => apiClient.getPayrollExportPreview(month, siteId) });
   const data = query.data;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +53,7 @@ export function PayrollExportDialog({ month, onClose }: { month: string; onClose
     setBusy(true);
     setError(null);
     try {
-      const file = await apiClient.createPayrollExport(month);
+      const file = await apiClient.createPayrollExport(month, siteId);
       saveFile(file.fileName, file.content);
       await queryClient.invalidateQueries({ queryKey: key });
     } catch (err) {
@@ -67,9 +78,10 @@ export function PayrollExportDialog({ month, onClose }: { month: string; onClose
     <div style={s.overlay} onClick={onClose}>
       <div style={{ ...s.box, width: 760, maxHeight: '90vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()}>
         <div>
-          <h2 style={s.title}>Export pour le secrétariat social</h2>
+          <h2 style={s.title}>Export pour le secrétariat social · {siteName}</h2>
           <p style={s.subtitle}>
-            Les prestations validées du mois, une ligne par employé, jour et code, avec le code de votre secrétariat.
+            Les prestations validées du mois pour ce magasin, une ligne par employé, jour et code, avec le code de votre
+            secrétariat.
             Importez le fichier dans son portail, ou transmettez-le à votre gestionnaire de dossier.
           </p>
         </div>
@@ -79,7 +91,7 @@ export function PayrollExportDialog({ month, onClose }: { month: string; onClose
         ) : (
           <>
             {data.periodStatus !== 'closed' ? (
-              <p style={styles.warning}>Le mois doit être clôturé avant l'export.</p>
+              <p style={styles.warning}>Le mois de ce magasin doit être clôturé avant l'export.</p>
             ) : null}
 
             {issues && issues.unmappedCodes.length > 0 ? (

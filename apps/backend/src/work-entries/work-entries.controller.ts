@@ -56,7 +56,8 @@ export class WorkEntriesController {
   async acknowledge(@CurrentUser() user: AuthenticatedUser, @Body() dto: AcknowledgeAnomalyDto) {
     const userId = dto.key.split(':')[1];
     if (userId) await this.siteScope.ensureUser(user, userId);
-    return this.service.acknowledge(user, dto.key, dto.comment);
+    if (dto.siteId) await this.siteScope.ensureSite(user, dto.siteId);
+    return this.service.acknowledge(user, dto.key, dto.comment, dto.siteId);
   }
 
   // Corriger une anomalie de pointage (départ oublié, shift sans pointage).

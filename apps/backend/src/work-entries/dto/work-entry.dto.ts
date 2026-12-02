@@ -152,6 +152,11 @@ export class AcknowledgeAnomalyDto {
   @MinLength(3)
   @MaxLength(500)
   comment: string;
+
+  // Magasin de l'anomalie : la clôture est par magasin.
+  @IsOptional()
+  @IsUUID()
+  siteId?: string;
 }
 
 export class ValidateWorkEntriesDto {

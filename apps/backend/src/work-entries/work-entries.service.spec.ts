@@ -126,6 +126,14 @@ describe('WorkEntriesService', () => {
     expect(anomalies[0].detail).toContain("2 h d'heures sup possibles");
   });
 
+  it('reports a forgotten clock-out once, not also as a shift without clock-in', async () => {
+    prisma.timeEntry.findMany.mockResolvedValue([
+      { id: 'in3', userId: 'u-3', siteId: 'site-a', type: 'clock_in', timestamp: T('2026-11-18T07:03:00Z') },
+    ]);
+    const anomalies = await service.anomalies(manager, range);
+    expect(anomalies.filter((a) => a.userId === 'u-3').map((a) => a.kind)).toEqual(['missing_clock_out']);
+  });
+
   it('only reads time entries of the caller company sites, and refuses another company site', async () => {
     await service.anomalies(manager, range);
     expect(prisma.site.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 'company-a' } }));
@@ -236,5 +244,90 @@ describe('WorkEntriesService', () => {
     // Calculées : PREST_NORM u-1, MALADIE x2 -> 2 manquantes. Anomalies : 2.
     expect(checklist).toEqual({ drafts: 4, notComputed: 2, openAnomalies: 2 });
     expect(prisma.site.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 'company-a' } }));
+  });
+
+  describe('regularize', () => {
+    beforeEach(() => {
+      prisma.site.findFirst.mockResolvedValue(site);
+      prisma.user.findFirst.mockResolvedValue({ id: 'u-3' });
+      prisma.timeEntry.create = jest.fn();
+      prisma.timeEntry.findFirst = jest.fn().mockResolvedValue(null);
+    });
+
+    it('adds the forgotten departure as a manual clock-out, never touching the original, then recomputes the day', async () => {
+      prisma.timeEntry.findMany.mockResolvedValueOnce([{ type: 'clock_in', timestamp: T('2026-11-18T07:03:00Z') }]);
+      await service.regularize(manager, {
+        userId: 'u-3',
+        siteId: 'site-a',
+        date: '2026-11-18',
+        action: 'clock_out',
+        clockOut: '16:30',
+        comment: 'Oubli confirmé par le responsable',
+      });
+      expect(prisma.site.findFirst).toHaveBeenCalledWith({ where: { id: 'site-a', companyId: 'company-a' } });
+      expect(prisma.timeEntry.create).toHaveBeenCalledTimes(1);
+      expect(prisma.timeEntry.create).toHaveBeenCalledWith({
+        data: {
+          userId: 'u-3',
+          siteId: 'site-a',
+          type: 'clock_out',
+          timestamp: T('2026-11-18T15:30:00Z'), // 16:30 à Bruxelles
+          source: 'manual_by_manager',
+          createdBy: 'manager-1',
+          creationReason: 'Oubli confirmé par le responsable',
+        },
+      });
+      expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'time-entries:changed');
+    });
+
+    it('places a departure earlier than the arrival on the next day (night shift)', async () => {
+      prisma.timeEntry.findMany.mockResolvedValueOnce([{ type: 'clock_in', timestamp: T('2026-11-18T21:00:00Z') }]);
+      await service.regularize(manager, { userId: 'u-3', siteId: 'site-a', date: '2026-11-18', action: 'clock_out', clockOut: '03:00', comment: 'Nuit' });
+      expect(prisma.timeEntry.create.mock.calls[0][0].data.timestamp).toEqual(T('2026-11-19T02:00:00Z'));
+    });
+
+    it('refuses when there is no open arrival that day', async () => {
+      prisma.timeEntry.findMany.mockResolvedValueOnce([
+        { type: 'clock_in', timestamp: T('2026-11-18T07:00:00Z') },
+        { type: 'clock_out', timestamp: T('2026-11-18T15:00:00Z') },
+      ]);
+      await expect(
+        service.regularize(manager, { userId: 'u-3', siteId: 'site-a', date: '2026-11-18', action: 'clock_out', clockOut: '16:00', comment: 'x x x' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('records a missed shift as worked (manual arrival + departure) or as an unjustified absence', async () => {
+      await service.regularize(manager, {
+        userId: 'u-3',
+        siteId: 'site-a',
+        date: '2026-11-18',
+        action: 'worked',
+        clockIn: '08:00',
+        clockOut: '12:00',
+        comment: 'Badge oublié, présence confirmée',
+      });
+      expect(prisma.timeEntry.create.mock.calls.map((c) => [c[0].data.type, c[0].data.timestamp])).toEqual([
+        ['clock_in', T('2026-11-18T07:00:00Z')],
+        ['clock_out', T('2026-11-18T11:00:00Z')],
+      ]);
+
+      await service.regularize(manager, { userId: 'u-3', siteId: 'site-a', date: '2026-11-18', action: 'unjustified', hours: 4, comment: 'Pas venu, pas prévenu' });
+      expect(prisma.workEntry.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ code: 'ABS_INJ', quantity: 4, unit: 'hours', origin: 'manual' }),
+      });
+    });
+
+    it('refuses a site of another company and a closed month', async () => {
+      prisma.site.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.regularize(manager, { userId: 'u-3', siteId: 'site-of-b', date: '2026-11-18', action: 'unjustified', hours: 4, comment: 'x x x' }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      prisma.payPeriod.findFirst.mockResolvedValue({ month: '2026-11', status: 'closed' });
+      await expect(
+        service.regularize(manager, { userId: 'u-3', siteId: 'site-a', date: '2026-11-18', action: 'unjustified', hours: 4, comment: 'x x x' }),
+      ).rejects.toThrow('clôturée');
+    });
   });
 });

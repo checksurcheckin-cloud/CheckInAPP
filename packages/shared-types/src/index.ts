@@ -230,6 +230,11 @@ export interface WorkEntryAnomaly {
   shiftId?: string;
   workedMinutes?: number;
   plannedMinutes?: number;
+  // Horaire prévu (HH:mm, heure du site) et arrivée pointée : pré-remplissent
+  // la régularisation.
+  plannedStart?: string;
+  plannedEnd?: string;
+  clockInAt?: string;
   // Marquée « traitée » par un manager : ne bloque plus la clôture.
   acknowledged?: { comment: string; by: string; at: string };
 }

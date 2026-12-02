@@ -12,6 +12,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,6 +99,44 @@ export class UpdateWorkEntryDto {
 }
 
 export class CommentDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  comment: string;
+}
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+// Régularisation d'une anomalie de pointage : départ oublié (clock_out),
+// shift sans pointage alors qu'il a travaillé (worked : arrivée + départ),
+// ou absence injustifiée (unjustified : heures prévues).
+export class RegularizeDto {
+  @IsUUID()
+  userId: string;
+
+  @IsUUID()
+  siteId: string;
+
+  @Matches(DATE)
+  date: string;
+
+  @IsIn(['clock_out', 'worked', 'unjustified'])
+  action: 'clock_out' | 'worked' | 'unjustified';
+
+  @ValidateIf((o) => o.action === 'worked')
+  @Matches(HHMM)
+  clockIn?: string;
+
+  @ValidateIf((o) => o.action !== 'unjustified')
+  @Matches(HHMM)
+  clockOut?: string;
+
+  @ValidateIf((o) => o.action === 'unjustified')
+  @IsNumber()
+  @Min(0.01)
+  @Max(24)
+  hours?: number;
+
   @IsString()
   @MinLength(3)
   @MaxLength(500)

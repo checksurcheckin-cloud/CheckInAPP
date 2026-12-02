@@ -12,6 +12,7 @@ import {
   AcknowledgeAnomalyDto,
   CommentDto,
   CreateWorkEntryDto,
+  RegularizeDto,
   ListWorkEntriesDto,
   UpdateWorkEntryDto,
   ValidateWorkEntriesDto,
@@ -56,6 +57,15 @@ export class WorkEntriesController {
     const userId = dto.key.split(':')[1];
     if (userId) await this.siteScope.ensureUser(user, userId);
     return this.service.acknowledge(user, dto.key, dto.comment);
+  }
+
+  // Corriger une anomalie de pointage (départ oublié, shift sans pointage).
+  @Post('regularize')
+  @HttpCode(HttpStatus.OK)
+  async regularize(@CurrentUser() user: AuthenticatedUser, @Body() dto: RegularizeDto) {
+    await this.siteScope.ensureUser(user, dto.userId);
+    await this.siteScope.ensureSite(user, dto.siteId);
+    return this.service.regularize(user, dto);
   }
 
   @Post('recompute')

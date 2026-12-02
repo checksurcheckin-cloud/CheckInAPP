@@ -1278,6 +1278,18 @@ Cible : PME de 20-100 employés par site.
     - **Anomalies** (`GET /work-entries/anomalies`, calculées à la volée,
       non stockées) : départ non pointé, shift prévu (publié, terminé) sans
       pointage ni absence, pointage sans shift prévu, heures sup possibles.
+    - **Régulariser une anomalie de pointage** (`POST
+      /work-entries/regularize`, `RegularizeDialog`) plutôt que seulement la
+      marquer traitée : départ oublié → l'heure de départ réelle ; shift sans
+      pointage → il a travaillé (arrivée + départ, pré-remplis avec
+      l'horaire du shift), il était absent (absence encodée, décision #42) ou
+      absence injustifiée (`ABS_INJ`, heures prévues). On **ajoute** des
+      pointages `manual_by_manager` (auteur `createdBy`, motif
+      `creationReason`, heure d'enregistrement serveur `createdAt`) — le
+      pointage d'origine n'est jamais modifié —, puis le jour est recalculé
+      et l'anomalie disparaît d'elle-même. Seule exception à la décision #4
+      (horodatage serveur) : l'heure d'une régularisation est déclarée par
+      le manager, mais tracée comme telle.
     - **Validation** : brouillon → validé (`/validate`, par lot ou par
       employé) ; une ligne validée se dévalide avec motif avant d'être
       corrigée. Création, correction, mise à l'écart et dévalidation exigent

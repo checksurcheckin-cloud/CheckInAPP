@@ -407,6 +407,22 @@ export class ApiClient {
     return this.request<WorkEntry>('POST', `/work-entries/${id}/unvalidate`, { comment });
   }
 
+  // Corriger une anomalie de pointage : départ oublié, shift sans pointage
+  // (travaillé ou absence injustifiée). Ajoute des pointages manuels tracés,
+  // jamais ne modifie l'original, puis recalcule le jour.
+  regularizeWorkAnomaly(payload: {
+    userId: string;
+    siteId: string;
+    date: string;
+    action: 'clock_out' | 'worked' | 'unjustified';
+    clockIn?: string;
+    clockOut?: string;
+    hours?: number;
+    comment: string;
+  }) {
+    return this.request<{ created: number; updated: number; removed: number }>('POST', '/work-entries/regularize', payload);
+  }
+
   acknowledgeWorkAnomaly(key: string, comment: string) {
     return this.request<{ key: string }>('POST', '/work-entries/anomalies/ack', { key, comment });
   }

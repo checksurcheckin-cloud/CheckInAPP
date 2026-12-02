@@ -30,6 +30,7 @@ import { useAuth } from '../services/AuthService';
 import { SiteSelect } from '../components/SiteSelect';
 import { dialogStyles } from '../components/ContractDialog';
 import { PayrollExportDialog } from '../components/PayrollExportDialog';
+import { RegularizeDialog } from '../components/RegularizeDialog';
 
 const NO_ENTRIES: WorkEntry[] = [];
 const NO_ANOMALIES: WorkEntryAnomaly[] = [];
@@ -105,6 +106,7 @@ export function PrestationsPage() {
   const [overtime, setOvertime] = useState<{ anomaly: WorkEntryAnomaly; entry: WorkEntry } | null>(null);
   const [historyOf, setHistoryOf] = useState<WorkEntry | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [regularizing, setRegularizing] = useState<WorkEntryAnomaly | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.workEntries });
 
@@ -256,9 +258,9 @@ export function PrestationsPage() {
                     Reconnaître des heures sup
                   </button>
                 ) : null}
-                {a.kind === 'shift_without_clock_in' && !handled && !locked ? (
-                  <button className="btn" style={styles.linkButton} onClick={() => setEntryDialog({ entry: null, userId: a.userId, date: a.date })}>
-                    Encoder une absence ou une prestation
+                {(a.kind === 'shift_without_clock_in' || a.kind === 'missing_clock_out') && !handled && !locked ? (
+                  <button className="btn" style={styles.linkButton} onClick={() => setRegularizing(a)}>
+                    {a.kind === 'missing_clock_out' ? "Saisir l'heure de départ" : 'Régulariser'}
                   </button>
                 ) : null}
               </div>
@@ -442,6 +444,17 @@ export function PrestationsPage() {
               unit: 'hours',
               comment,
             });
+            await refresh();
+          }}
+        />
+      ) : null}
+
+      {regularizing ? (
+        <RegularizeDialog
+          anomaly={regularizing}
+          onClose={() => setRegularizing(null)}
+          onDone={async (message) => {
+            setNotice(message);
             await refresh();
           }}
         />

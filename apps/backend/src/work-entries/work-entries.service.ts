@@ -18,11 +18,18 @@ export const OVERTIME_THRESHOLD_MINUTES = 15;
 // « heures sup possibles » du jour.
 export const OVERTIME_CODES = ['HS', 'HS_VOL', 'HS_HORECA'];
 
+const SOURCE_LABEL = {
+  clock: { create: 'Calcul depuis le pointage', update: 'Recalcul depuis le pointage' },
+  schedule: { create: 'Calcul depuis l’horaire', update: 'Recalcul depuis l’horaire' },
+  absence: { create: 'Calcul depuis les absences', update: 'Recalcul depuis les absences' },
+} as const;
+
 const CATALOG = new Map(PAY_CODE_CATALOG.map((c) => [c.code, c]));
 // Absence acceptée (décision #42) -> code de prestation.
 const ABSENCE_CODE = new Map(PAY_CODE_CATALOG.filter((c) => c.absenceType).map((c) => [c.absenceType!, c.code]));
 
-type SiteInfo = { id: string; name: string; timezone: string };
+type WorkSource = 'clock' | 'schedule';
+type SiteInfo = { id: string; name: string; timezone: string; workSource: WorkSource };
 
 interface Desired {
   key: string;
@@ -34,6 +41,8 @@ interface Desired {
   unit: 'hours' | 'days';
   reason: string | null;
   meta: Prisma.InputJsonValue;
+  // D'où vient la ligne (texte de l'historique).
+  source: 'clock' | 'schedule' | 'absence';
 }
 
 export type AnomalyKind = 'missing_clock_out' | 'shift_without_clock_in' | 'clock_in_without_shift' | 'overtime_possible';
@@ -141,7 +150,7 @@ export class WorkEntriesService {
   // (décision #45). Calculé pour toute l'entreprise en une fois.
   async closingChecklist(companyId: string, from: string, to: string): Promise<ClosingChecklist> {
     const sites = (
-      await this.prisma.site.findMany({ where: { companyId }, select: { id: true, name: true, timezone: true } })
+      await this.prisma.site.findMany({ where: { companyId }, select: { id: true, name: true, timezone: true, workSource: true } })
     ).map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));
     const [{ desired, anomalies }, draftEntries] = await Promise.all([
       this.analyze(companyId, sites, from, to),
@@ -203,7 +212,8 @@ export class WorkEntriesService {
     });
   }
 
-  // (Re)calcule les prestations de la période depuis le pointage et les
+  // (Re)calcule les prestations de la période depuis le pointage — ou
+  // l'horaire publié pour un magasin en mode horaire (décision #47) — et les
   // absences acceptées. Ne touche qu'aux lignes calculées encore en
   // brouillon : une ligne validée, corrigée à la main ou écartée reste telle
   // quelle.
@@ -268,7 +278,7 @@ export class WorkEntriesService {
             meta: d.meta,
           },
         });
-        await this.audit(user, entry.id, 'create', null, snapshot(entry), 'Calcul depuis le pointage');
+        await this.audit(user, entry.id, 'create', null, snapshot(entry), SOURCE_LABEL[d.source].create);
         created++;
       } else if (current.origin === 'computed' && current.status === 'draft') {
         if (
@@ -281,7 +291,7 @@ export class WorkEntriesService {
             where: { id: current.id },
             data: { quantity: d.quantity, meta: d.meta, siteId: d.siteId, reason: d.reason },
           });
-          await this.audit(user, entry.id, 'update', snapshot(current), snapshot(entry), 'Recalcul depuis le pointage');
+          await this.audit(user, entry.id, 'update', snapshot(current), snapshot(entry), SOURCE_LABEL[d.source].update);
           updated++;
         }
       }
@@ -293,7 +303,7 @@ export class WorkEntriesService {
       if (e.origin !== 'computed' || e.status !== 'draft' || (e.sourceKey && wanted.has(e.sourceKey))) continue;
       if (this.isLocked(closed, utcKey(e.date), e.siteId)) continue;
       await this.prisma.workEntry.delete({ where: { id: e.id } });
-      await this.audit(user, e.id, 'delete', snapshot(e), null, 'Recalcul : plus de pointage ni d’absence correspondants');
+      await this.audit(user, e.id, 'delete', snapshot(e), null, 'Recalcul : plus de pointage, de shift ni d’absence correspondants');
       removed++;
     }
     if (created + updated + removed > 0) this.changed(user.companyId);
@@ -509,6 +519,10 @@ export class WorkEntriesService {
 
   private async analyze(companyId: string, sites: SiteInfo[], from: string, to: string) {
     const siteIds = sites.map((s) => s.id);
+    // Magasins en mode horaire (décision #47) : prestations = shifts publiés,
+    // pointage ignoré, donc aucune anomalie de pointage.
+    const clockSiteIds = sites.filter((s) => s.workSource !== 'schedule').map((s) => s.id);
+    const fromSchedule = (siteId: string) => !clockSiteIds.includes(siteId);
     const siteById = new Map(sites.map((s) => [s.id, s]));
     const tzOf = (siteId: string) => siteById.get(siteId)?.timezone ?? 'Europe/Brussels';
     const refTz = sites[0]?.timezone ?? 'Europe/Brussels';
@@ -519,7 +533,7 @@ export class WorkEntriesService {
     const [events, shifts, users] = await Promise.all([
       this.prisma.timeEntry.findMany({
         where: {
-          siteId: { in: siteIds },
+          siteId: { in: clockSiteIds },
           timestamp: { gte: new Date(start.getTime() - 2 * HOUR), lt: new Date(end.getTime() + MAX_SESSION_HOURS * HOUR) },
         },
         select: { id: true, userId: true, siteId: true, type: true, timestamp: true },
@@ -623,10 +637,26 @@ export class WorkEntriesService {
       }
     }
 
+    // Horaire (magasins en mode horaire) : chaque shift publié, assigné et
+    // terminé compte comme une session sans pause.
+    const scheduled = new Map<string, Day>();
+    for (const sd of shiftDays) {
+      if (!fromSchedule(sd.siteId) || sd.endsAt > now) continue;
+      const m = sessionMinutes({ start: sd.startsAt, end: sd.endsAt, breaks: [], clockInId: '', clockOutId: '' }, tzOf(sd.siteId));
+      const dk = `${sd.userId}|${sd.date}`;
+      const d = scheduled.get(dk) ?? { siteId: sd.siteId, worked: 0, night: 0, sunday: 0, saturday: 0, holiday: 0 };
+      d.worked += m.worked;
+      d.night += m.night;
+      d.sunday += m.sunday;
+      d.saturday += m.saturday;
+      d.holiday += m.holiday;
+      scheduled.set(dk, d);
+    }
+
     // Absences acceptées (décision #42) des employés de ces magasins.
     const scopeUserIds = new Set<string>([
       ...users.filter((u) => u.siteId === null || siteIds.includes(u.siteId)).map((u) => u.id),
-      ...[...days.keys()].map((k) => k.split('|')[0]),
+      ...[...days.keys(), ...scheduled.keys()].map((k) => k.split('|')[0]),
     ]);
     const absences = await this.prisma.absence.findMany({
       where: {
@@ -639,6 +669,14 @@ export class WorkEntriesService {
       select: { userId: true, type: true, startDate: true, endDate: true, note: true },
     });
     const absentOn = new Set<string>();
+    for (const a of absences) {
+      for (let date = maxDate(utcKey(a.startDate), from); date <= minDate(utcKey(a.endDate), to); date = addDaysToDate(date, 1)) {
+        absentOn.add(`${a.userId}|${date}`);
+      }
+    }
+    // Un jour d'absence acceptée, le shift prévu n'est pas presté : c'est
+    // l'absence qui est comptée (le shift reste « à couvrir »).
+    for (const dk of absentOn) scheduled.delete(dk);
 
     const desired: Desired[] = [];
     const push = (
@@ -650,10 +688,32 @@ export class WorkEntriesService {
       unit: 'hours' | 'days',
       meta: Prisma.InputJsonValue = {},
       reason: string | null = null,
+      source: Desired['source'] = 'clock',
     ) => {
       if (quantity <= 0) return;
-      desired.push({ key: `${userId}:${date}:${code}`, userId, siteId, date, code, quantity, unit, reason, meta });
+      desired.push({ key: `${userId}:${date}:${code}`, userId, siteId, date, code, quantity, unit, reason, meta, source });
     };
+
+    for (const [dk, d] of scheduled) {
+      const [userId, date] = dk.split('|');
+      // Pointage et horaire le même jour (deux magasins) : le pointage du
+      // premier fait foi, l'horaire de l'autre s'y ajoute.
+      const clocked = days.get(dk);
+      if (clocked) {
+        clocked.worked += d.worked;
+        clocked.night += d.night;
+        clocked.sunday += d.sunday;
+        clocked.saturday += d.saturday;
+        clocked.holiday += d.holiday;
+        continue;
+      }
+      const meta = { workedMinutes: d.worked, plannedMinutes: d.worked, fromSchedule: true };
+      push(userId, d.siteId, date, 'PREST_NORM', toHours(d.worked), 'hours', meta, null, 'schedule');
+      push(userId, d.siteId, date, 'SUPP_NUIT', toHours(d.night), 'hours', {}, null, 'schedule');
+      push(userId, d.siteId, date, 'SUPP_DIM', toHours(d.sunday), 'hours', {}, null, 'schedule');
+      push(userId, d.siteId, date, 'SUPP_SAM', toHours(d.saturday), 'hours', {}, null, 'schedule');
+      push(userId, d.siteId, date, 'SUPP_FERIE', toHours(d.holiday), 'hours', {}, null, 'schedule');
+    }
 
     for (const [dk, d] of days) {
       const [userId, date] = dk.split('|');
@@ -705,13 +765,12 @@ export class WorkEntriesService {
       const code = ABSENCE_CODE.get(a.type);
       const userSite = users.find((u) => u.id === a.userId)?.siteId ?? null;
       for (let date = maxDate(utcKey(a.startDate), from); date <= minDate(utcKey(a.endDate), to); date = addDaysToDate(date, 1)) {
-        absentOn.add(`${a.userId}|${date}`);
         if (!code) continue;
         const plan = planned.get(`${a.userId}|${date}`);
         const definition = CATALOG.get(code)!;
         if (definition.unit === 'hours') {
           // Formation pendant le temps de travail : les heures prévues.
-          if (plan) push(a.userId, plan.siteId, date, code, toHours(plan.minutes), 'hours', { fromAbsence: true });
+          if (plan) push(a.userId, plan.siteId, date, code, toHours(plan.minutes), 'hours', { fromAbsence: true }, null, 'absence');
           continue;
         }
         // Un jour d'absence = un jour ouvrable (lundi-vendredi) ou un jour où
@@ -719,14 +778,14 @@ export class WorkEntriesService {
         if (weekdayOfDate(date) < 5 || plan) {
           // Motif exporté (petit chômage…) : la note de l'absence.
           const reason = definition.requiresReason ? a.note?.trim() || null : null;
-          push(a.userId, plan?.siteId ?? userSite, date, code, 1, 'days', { fromAbsence: true }, reason);
+          push(a.userId, plan?.siteId ?? userSite, date, code, 1, 'days', { fromAbsence: true }, reason, 'absence');
         }
       }
     }
 
     // Shift prévu, terminé, sans aucun pointage ni absence.
     for (const sd of shiftDays) {
-      if (sd.endsAt > now) continue;
+      if (sd.endsAt > now || fromSchedule(sd.siteId)) continue;
       const k = `${sd.userId}|${sd.date}`;
       if (days.has(k) || clockedDays.has(k) || absentOn.has(k)) continue;
       anomalies.push({
@@ -755,7 +814,7 @@ export class WorkEntriesService {
     const scope = await this.siteScope.managedSiteIds(user);
     const sites = await this.prisma.site.findMany({
       where: { companyId: user.companyId, ...(scope ? { id: { in: scope } } : {}) },
-      select: { id: true, name: true, timezone: true },
+      select: { id: true, name: true, timezone: true, workSource: true },
       orderBy: { name: 'asc' },
     });
     const all = sites.map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));

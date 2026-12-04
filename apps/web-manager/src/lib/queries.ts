@@ -184,14 +184,16 @@ export function useCompany() {
 // `shifts:changed` ; `users:changed` couvre aussi les magasins gérés, d'où
 // le périmètre.
 const INVALIDATIONS: Record<string, QueryKey[]> = {
-  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard, queryKeys.absences],
+  'shifts:changed': [queryKeys.shifts, queryKeys.pendingOffers, queryKeys.compliance, queryKeys.dashboard, queryKeys.absences, queryKeys.workEntries],
   'absences:changed': [queryKeys.absences, queryKeys.dashboard, queryKeys.workEntries],
   'pay-codes:changed': [queryKeys.payCodes],
   'work-entries:changed': [queryKeys.workEntries],
   'availabilities:changed': [queryKeys.availabilities, queryKeys.dashboard],
   'time-entries:changed': [queryKeys.presence, queryKeys.dashboard, queryKeys.workEntries],
   'settings:changed': [queryKeys.company, queryKeys.compliance, queryKeys.dashboard],
-  'sites:changed': [queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard],
+  // La source des prestations d'un magasin change ses anomalies et sa liste
+  // de contrôle (décision #47).
+  'sites:changed': [queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard, queryKeys.workEntries],
   'staffing-needs:changed': [queryKeys.staffingNeeds, queryKeys.dashboard],
   'users:changed': [queryKeys.users, queryKeys.siteScope, queryKeys.compliance, queryKeys.dashboard],
 };

@@ -26,4 +26,9 @@ export class CreateSiteDto {
   @IsOptional()
   @IsIn(JOINT_COMMITTEE_CODES)
   jointCommittee?: string | null;
+
+  // Source des prestations (décision #47) : pointage ou horaire publié.
+  @IsOptional()
+  @IsIn(['clock', 'schedule'])
+  workSource?: 'clock' | 'schedule';
 }

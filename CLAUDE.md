@@ -1385,6 +1385,33 @@ Cible : PME de 20-100 employés par site.
     - Pas encore : formats propres à chaque secrétariat (adaptateurs),
       envoi automatique (SFTP / API).
 
+47. **Prestations calculées depuis le pointage OU depuis l'horaire publié —
+    réglage par magasin** (`Site.workSource`, `clock` par défaut = comportement
+    de la décision #44 ; choisi par l'admin sur la page Sites, avec les autres
+    réglages de site, décision #37).
+    - **Mode horaire** (`schedule`, `WorkEntriesService.analyze`) : chaque shift
+      **publié, assigné et terminé** du magasin compte comme presté à ses heures
+      prévues, sans pause (le planning n'en connaît pas) — `PREST_NORM` + les
+      mêmes suppléments nuit / samedi / dimanche / férié, calculés par
+      `sessionMinutes` comme une session pointée. Le pointage de ce magasin est
+      ignoré. Un jour d'**absence acceptée**, le shift n'est pas compté : seule
+      l'absence l'est (décision #42), le shift reste « à couvrir ».
+    - **Aucune anomalie de pointage** pour un magasin en mode horaire (départ
+      oublié, shift sans pointage, pointage sans shift, heures sup possibles) :
+      elles n'ont pas de sens sans pointage, donc elles ne bloquent pas sa
+      clôture (décision #45). Revers assumé (choix produit) : une absence non
+      encodée est payée — c'est au manager de l'encoder dans Absences.
+    - Le recalcul, la liste de contrôle de clôture (`closingChecklist`) et
+      l'export suivent la source de chaque magasin, d'où un réglage permanent
+      plutôt qu'un bouton ponctuel : un calcul depuis l'horaire contredit par
+      une vérification depuis le pointage bloquerait la clôture. Un même jour
+      sur deux magasins de sources différentes : les heures s'additionnent sur
+      la ligne du jour (une seule ligne par employé, jour et code).
+    - web-manager : le bouton de la page Prestations dit « Calculer depuis
+      l'horaire », « … depuis le pointage » ou « Calculer les prestations »
+      (magasins mélangés) ; le bandeau de période indique la source. Signal
+      `sites:changed` (et `shifts:changed`) recharge aussi les prestations.
+
 ## Stack
 
 - Backend : NestJS + PostgreSQL + Prisma + Passport/JWT

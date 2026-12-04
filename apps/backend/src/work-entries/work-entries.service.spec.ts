@@ -119,6 +119,45 @@ describe('WorkEntriesService', () => {
     expect(result.removed).toBe(1);
   });
 
+  describe('site computed from the schedule (decision #47)', () => {
+    beforeEach(() => {
+      prisma.site.findMany.mockResolvedValue([{ ...site, workSource: 'schedule' }]);
+      prisma.timeEntry.findMany.mockResolvedValue([]);
+      prisma.shift.findMany.mockResolvedValue([
+        { id: 's-1', siteId: 'site-a', startsAt: T('2026-11-16T07:00:00Z'), endsAt: T('2026-11-16T15:00:00Z'), assignments: [{ userId: 'u-1' }] },
+        { id: 's-3', siteId: 'site-a', startsAt: T('2026-11-18T07:00:00Z'), endsAt: T('2026-11-18T11:00:00Z'), assignments: [{ userId: 'u-3' }] },
+        // Dimanche 22, 18:00 -> 22:00 : dimanche + 2 h de nuit.
+        { id: 's-4', siteId: 'site-a', startsAt: T('2026-11-22T17:00:00Z'), endsAt: T('2026-11-22T21:00:00Z'), assignments: [{ userId: 'u-1' }] },
+        // Jeudi 19 : u-2 est malade, le shift n'est pas presté.
+        { id: 's-5', siteId: 'site-a', startsAt: T('2026-11-19T07:00:00Z'), endsAt: T('2026-11-19T15:00:00Z'), assignments: [{ userId: 'u-2' }] },
+      ]);
+    });
+
+    it('pays the published shifts, not the clock-ins, and skips absence days', async () => {
+      await service.recompute(manager, range);
+      expect(prisma.timeEntry.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ siteId: { in: [] } }) }));
+      const created = prisma.workEntry.create.mock.calls.map((c) => c[0].data);
+      const summary = created.map((c) => `${c.userId}:${c.date.toISOString().slice(0, 10)}:${c.code}:${c.quantity}`).sort();
+      expect(summary).toEqual([
+        'u-1:2026-11-16:PREST_NORM:8',
+        'u-1:2026-11-22:PREST_NORM:4',
+        'u-1:2026-11-22:SUPP_DIM:4',
+        'u-1:2026-11-22:SUPP_NUIT:2',
+        'u-2:2026-11-19:MALADIE:1',
+        'u-2:2026-11-20:MALADIE:1',
+        'u-3:2026-11-18:PREST_NORM:4',
+      ]);
+      expect(created.find((c) => c.sourceKey === 'u-1:2026-11-16:PREST_NORM').meta).toEqual({ workedMinutes: 480, plannedMinutes: 480, fromSchedule: true });
+      expect(prisma.workEntryAudit.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ comment: 'Calcul depuis l’horaire' }) }),
+      );
+    });
+
+    it('raises no clock-in anomaly', async () => {
+      expect(await service.anomalies(manager, range)).toEqual([]);
+    });
+  });
+
   it('lists anomalies: possible overtime, missed shift', async () => {
     const anomalies = await service.anomalies(manager, range);
     expect(anomalies.map((a) => [a.kind, a.userId, a.date])).toEqual([

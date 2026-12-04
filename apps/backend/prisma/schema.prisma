@@ -31,6 +31,13 @@ enum PlanningMode {
   needs
 }
 
+// Source du calcul des prestations d'un magasin (décision #47) : le pointage
+// (défaut) ou l'horaire publié.
+enum WorkSource {
+  clock
+  schedule
+}
+
 // Catégorie de travailleur pour le secrétariat social (codes de paie,
 // décision #43) — étudiant et flexi-job viennent du type de contrat.
 enum PayrollStatus {
@@ -182,6 +189,8 @@ model Site {
   // Commission paritaire propre à ce site (ex. service de livraison d'un
   // restaurant) — null = celle de l'entreprise.
   jointCommittee String?  @map("joint_committee")
+  // D'où viennent les prestations de ce magasin (décision #47).
+  workSource     WorkSource @default(clock) @map("work_source")
 
   devices           SiteDevice[]
   shifts            Shift[]

@@ -116,6 +116,14 @@ export function PrestationsPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.workEntries });
 
+  // Source des prestations des magasins affichés (décision #47) : pointage
+  // ou horaire publié.
+  const allSites = scopeQuery.data?.sites ?? managedSites;
+  const sourceOf = (id: string) => allSites.find((site) => site.id === id)?.workSource ?? 'clock';
+  const shownSources = new Set((siteId ? [siteId] : managedSites.map((site) => site.id)).map(sourceOf));
+  const computeLabel =
+    shownSources.size > 1 ? 'Calculer les prestations' : shownSources.has('schedule') ? 'Calculer depuis l’horaire' : 'Calculer depuis le pointage';
+
   const run = async (action: () => Promise<unknown>, fallback: string, success?: string) => {
     setError(null);
     setNotice(null);
@@ -217,7 +225,8 @@ export function PrestationsPage() {
         <div>
           <h1 style={styles.title}>Prestations</h1>
           <p style={styles.intro}>
-            Les heures par code de paie, calculées depuis le pointage et les absences. Corrigez ce qui doit l'être
+            Les heures par code de paie, calculées depuis le pointage (ou l'horaire publié, selon le réglage du
+            magasin dans Sites) et les absences. Corrigez ce qui doit l'être
             (motif obligatoire, tout est tracé), puis validez : seules les prestations validées partiront vers le
             secrétariat social. Le pointage brut n'est jamais modifié.
           </p>
@@ -243,7 +252,7 @@ export function PrestationsPage() {
           <Plus size={15} /> Ajouter une prestation
         </button>
         <button className="btn btn-gradient" style={styles.primaryButton} disabled={busy || allLocked} onClick={() => void recompute()}>
-          <RefreshCw size={15} /> Calculer depuis le pointage
+          <RefreshCw size={15} /> {computeLabel}
         </button>
       </div>
 
@@ -276,6 +285,7 @@ export function PrestationsPage() {
         <PeriodBanner
           key={p.siteId}
           period={p}
+          fromSchedule={sourceOf(p.siteId) === 'schedule'}
           isAdmin={isAdmin}
           busy={busy}
           onReview={() =>
@@ -330,7 +340,7 @@ export function PrestationsPage() {
         <p style={styles.muted}>Chargement…</p>
       ) : byEmployee.length === 0 ? (
         <p style={styles.muted}>
-          Aucune prestation pour cette période. Cliquez sur « Calculer depuis le pointage » pour les générer.
+          Aucune prestation pour cette période. Cliquez sur « {computeLabel} » pour les générer.
         </p>
       ) : (
         byEmployee.map(([userId, group]) => {
@@ -537,6 +547,7 @@ const PERIOD_STATUS: Record<string, { label: string; bg: string; fg: string }> =
 // #45). Mise en revue, clôture et réouverture : admin uniquement.
 function PeriodBanner({
   period,
+  fromSchedule,
   isAdmin,
   busy,
   onReview,
@@ -546,6 +557,7 @@ function PeriodBanner({
   onCompute,
 }: {
   period: PayPeriod;
+  fromSchedule: boolean;
   isAdmin: boolean;
   busy: boolean;
   onReview: () => void;
@@ -560,7 +572,13 @@ function PeriodBanner({
     ? [
         {
           ok: c.notComputed === 0,
-          label: c.notComputed === 0 ? 'Pointages tous calculés' : `${c.notComputed} pointage(s) pas encore transformé(s) en prestations`,
+          label: fromSchedule
+            ? c.notComputed === 0
+              ? 'Horaire entièrement calculé'
+              : `${c.notComputed} prestation(s) de l'horaire pas encore calculée(s)`
+            : c.notComputed === 0
+              ? 'Pointages tous calculés'
+              : `${c.notComputed} pointage(s) pas encore transformé(s) en prestations`,
         },
         { ok: c.drafts === 0, label: c.drafts === 0 ? 'Tout est validé' : `${c.drafts} brouillon(s) à valider` },
         { ok: c.openAnomalies === 0, label: c.openAnomalies === 0 ? 'Anomalies traitées' : `${c.openAnomalies} anomalie(s) à traiter` },
@@ -580,6 +598,7 @@ function PeriodBanner({
       <div style={styles.periodHead}>
         {period.status === 'closed' ? <Lock size={16} color={colors.success} /> : null}
         <strong>Période de paie · {period.siteName}</strong>
+        {fromSchedule ? <span style={styles.muted}>prestations depuis l'horaire</span> : null}
         <span style={{ ...styles.periodStatus, backgroundColor: status.bg, color: status.fg }}>{status.label}</span>
         {period.status === 'closed' && period.closedAt ? (
           <span style={styles.muted}>
@@ -634,8 +653,9 @@ function PeriodBanner({
       ) : null}
       {c && c.notComputed > 0 ? (
         <p style={{ ...styles.muted, margin: `${spacing.xs}px 0 0` }}>
-          Des arrivées/départs pointés ou des absences de ce mois n'ont pas encore de ligne de prestation : le calcul
-          n'a pas été lancé pour ce magasin, ou il y a eu de nouveaux pointages depuis.
+          {fromSchedule
+            ? "Des shifts publiés et terminés ou des absences de ce mois n'ont pas encore de ligne de prestation : le calcul n'a pas été lancé pour ce magasin, ou l'horaire a changé depuis."
+            : "Des arrivées/départs pointés ou des absences de ce mois n'ont pas encore de ligne de prestation : le calcul n'a pas été lancé pour ce magasin, ou il y a eu de nouveaux pointages depuis."}
         </p>
       ) : null}
     </div>

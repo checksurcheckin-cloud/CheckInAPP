@@ -231,6 +231,7 @@ export class ApiClient {
     geoLng?: number;
     timezone?: string;
     jointCommittee?: string | null;
+    workSource?: 'clock' | 'schedule';
   }) {
     return this.request<Site>('POST', '/sites', payload);
   }
@@ -244,6 +245,7 @@ export class ApiClient {
       geoLng: number;
       timezone: string;
       jointCommittee: string | null;
+      workSource: 'clock' | 'schedule';
     }>,
   ) {
     return this.request<Site>('PATCH', `/sites/${siteId}`, payload);

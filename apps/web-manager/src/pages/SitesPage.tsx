@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MapPin, Plus, Search, Trash2, Pencil, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
-import type { GeocodeCandidate, Site } from '@horaires/shared-types';
+import type { GeocodeCandidate, Site, WorkSource } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useJointCommittees, useSiteScope } from '../lib/queries';
 
@@ -15,9 +15,11 @@ type FormState = {
   geoLng: string;
   // '' = commission paritaire de l'entreprise.
   jointCommittee: string;
+  // Source des prestations du site (décision #47).
+  workSource: WorkSource;
 };
 
-const EMPTY_FORM: FormState = { name: '', address: '', geoLat: '', geoLng: '', jointCommittee: '' };
+const EMPTY_FORM: FormState = { name: '', address: '', geoLat: '', geoLng: '', jointCommittee: '', workSource: 'clock' };
 
 export function SitesPage() {
   // Suppression de site réservée aux admins (DELETE /sites/:id, @Roles('admin')) —
@@ -57,6 +59,7 @@ export function SitesPage() {
       geoLat: site.geoLat != null ? String(site.geoLat) : '',
       geoLng: site.geoLng != null ? String(site.geoLng) : '',
       jointCommittee: site.jointCommittee ?? '',
+      workSource: site.workSource ?? 'clock',
     });
     setCandidates([]);
     setError(null);
@@ -103,6 +106,8 @@ export function SitesPage() {
         geoLat: form.geoLat ? Number(form.geoLat) : undefined,
         geoLng: form.geoLng ? Number(form.geoLng) : undefined,
         jointCommittee: form.jointCommittee || null,
+        // Seul un admin règle la source des prestations.
+        ...(isAdmin ? { workSource: form.workSource } : {}),
       };
       if (editingSiteId) {
         await apiClient.updateSite(editingSiteId, payload);
@@ -207,6 +212,29 @@ export function SitesPage() {
           </select>
         </div>
 
+        {isAdmin ? (
+          <>
+            <div style={styles.formRow}>
+              <select
+                value={form.workSource}
+                onChange={(e) => setForm((f) => ({ ...f, workSource: e.target.value as WorkSource }))}
+                style={{ ...styles.input, flex: 1 }}
+                aria-label="Source des prestations du site"
+              >
+                <option value="clock">Prestations calculées depuis le pointage</option>
+                <option value="schedule">Prestations calculées depuis l'horaire publié</option>
+              </select>
+            </div>
+            {form.workSource === 'schedule' ? (
+              <p style={styles.muted}>
+                Chaque shift publié et terminé compte comme presté, à ses heures prévues ; le pointage de ce site est
+                ignoré et aucune anomalie de pointage n'est signalée. Une absence non encodée sera payée : encodez-la
+                dans Absences.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
         {error ? <p style={styles.error}>{error}</p> : null}
 
         <div style={styles.formActions}>
@@ -238,6 +266,9 @@ export function SitesPage() {
                   <span style={styles.siteAddress}>
                     {jointCommittees.find((jc) => jc.code === site.jointCommittee)?.label ?? `CP ${site.jointCommittee}`}
                   </span>
+                ) : null}
+                {site.workSource === 'schedule' ? (
+                  <span style={styles.siteAddress}>Prestations depuis l'horaire</span>
                 ) : null}
                 {site.geoLat == null || site.geoLng == null ? (
                   <span style={styles.noCoords}>Pas de coordonnées — distance GPS indisponible</span>

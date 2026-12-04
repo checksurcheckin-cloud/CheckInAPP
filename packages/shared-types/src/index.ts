@@ -410,7 +410,11 @@ export interface Site {
   timezone: string;
   // Commission paritaire propre au site — null = celle de l'entreprise.
   jointCommittee?: string | null;
+  // Source des prestations : pointage (défaut) ou horaire publié.
+  workSource?: WorkSource;
 }
+
+export type WorkSource = 'clock' | 'schedule';
 
 export interface User {
   id: string;

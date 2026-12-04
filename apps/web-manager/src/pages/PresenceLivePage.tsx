@@ -3,6 +3,7 @@ import { colors, spacing, radius, typography, shadows } from '@horaires/ui-token
 import type { PresenceStatus, PresentEmployee, Site, TimeEntrySource } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
 import { usePresence, useSiteScope } from '../lib/queries';
+import { clockingSites } from '../lib/siteScope';
 import { SiteSelect } from '../components/SiteSelect';
 import { PresenceDetailDialog } from '../components/PresenceDetailDialog';
 import { computeDayTotals, formatClockTime, formatDuration, formatElapsed, lastDeparture } from '../lib/presence';
@@ -59,8 +60,10 @@ const NO_SITES: Site[] = [];
 const NO_EMPLOYEES: PresentEmployee[] = [];
 
 export function PresenceLivePage() {
-  // Seulement les magasins gérés (décision #36).
-  const sites = useSiteScope().data?.managedSites ?? NO_SITES;
+  // Seulement les magasins gérés (décision #36) où l'on pointe : ceux en
+  // mode horaire n'ont pas de présence à suivre (décision #47).
+  const scopeData = useSiteScope().data;
+  const sites = useMemo(() => (scopeData ? clockingSites(scopeData.managedSites) : NO_SITES), [scopeData]);
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
   // Rechargée toutes les 30s et à chaque pointage (signal temps réel), sans
   // repasser par « Chargement… » : les cartes et la modale restent affichées.
@@ -91,12 +94,10 @@ export function PresenceLivePage() {
   const selectedEmployee = present.find((e) => e.id === selectedEmployeeId) ?? null;
   const closeDetail = useCallback(() => setSelectedEmployeeId(null), []);
   const onSiteDuty = present.filter((e) => e.status !== 'left').length;
-  // Magasin en mode horaire (décision #47) : on n'y pointe pas, la présence
-  // reste vide — on le dit plutôt que de laisser croire à une panne.
-  const unclocked = sites.find((s) => s.id === selectedSiteId)?.workSource === 'schedule';
 
   useEffect(() => {
-    if (!selectedSiteId && sites.length > 0) setSelectedSiteId(sites[0].id);
+    // Aussi quand le magasin choisi passe en mode horaire et quitte la liste.
+    if (!sites.some((s) => s.id === selectedSiteId)) setSelectedSiteId(sites[0]?.id ?? null);
   }, [sites, selectedSiteId]);
 
   useEffect(() => {
@@ -130,14 +131,14 @@ export function PresenceLivePage() {
         <SiteSelect sites={sites} value={selectedSiteId} onChange={setSelectedSiteId} />
       </div>
 
-      {isLoading ? (
+      {scopeData && sites.length === 0 ? (
+        <p style={styles.muted}>
+          Aucun de vos magasins ne pointe : leurs prestations sont calculées depuis l’horaire publié (réglage des sites).
+        </p>
+      ) : isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : present.length === 0 ? (
-        <p style={styles.muted}>
-          {unclocked
-            ? 'Ce magasin ne pointe pas : ses prestations sont calculées depuis l’horaire publié (réglage du site). La présence en direct n’y est pas suivie.'
-            : "Personne n'a pointé aujourd'hui sur ce site."}
-        </p>
+        <p style={styles.muted}>Personne n'a pointé aujourd'hui sur ce site.</p>
       ) : (
         <>
           <p style={styles.summary}>

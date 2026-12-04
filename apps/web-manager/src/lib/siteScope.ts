@@ -15,6 +15,12 @@ export async function loadManagedSites(): Promise<{ sites: Site[]; managedSites:
   };
 }
 
+// Magasins où l'on pointe : ceux en mode horaire (décision #47) n'ont ni
+// présence en direct ni retards à suivre.
+export function clockingSites(sites: Site[]): Site[] {
+  return sites.filter((s) => s.workSource !== 'schedule');
+}
+
 export function canManageSite(scope: SiteScope | null, siteId: string | null | undefined): boolean {
   if (!scope || scope.allSites) return true;
   return Boolean(siteId && scope.siteIds.includes(siteId));

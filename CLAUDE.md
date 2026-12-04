@@ -1414,8 +1414,13 @@ Cible : PME de 20-100 employés par site.
     - **Un magasin en mode horaire est traité comme « sans pointage »** :
       le tableau de bord n'y compte aucun retard (`lateCandidates`, sinon tout
       shift commencé y serait « en retard ») et le signale (« Sans pointage… »,
-      `ManagerDashboard.sites[].workSource`) ; la présence en direct explique
-      pourquoi elle est vide. Le pointage n'y est pas coupé pour autant : le QR
+      `ManagerDashboard.sites[].workSource`) ; la présence en direct ne le
+      propose plus dans son sélecteur (`clockingSites`, `lib/siteScope.ts`), et
+      l'onglet Présence (avec le lien « Présence en direct » de l'Accueil)
+      disparaît quand aucun magasin de l'utilisateur ne pointe — choix produit :
+      en pratique, soit tous les magasins d'une entreprise pointent, soit aucun.
+      Un pointage fait malgré tout dans ce magasin reste en base mais n'est
+      plus visible en direct. Le pointage n'y est pas coupé pour autant : le QR
       et le GPS du téléphone restent réglés par entreprise / employé
       (décision #35), PIN et badge toujours ouverts (décision #2).
 

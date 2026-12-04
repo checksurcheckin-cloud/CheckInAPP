@@ -19,6 +19,8 @@ import {
 } from 'lucide-react';
 import { colors, gradients, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
+import { useSiteScope } from '../lib/queries';
+import { clockingSites } from '../lib/siteScope';
 
 const COLLAPSE_KEY = 'horaires_sidebar_collapsed';
 
@@ -33,7 +35,8 @@ function readCollapsedPreference(): boolean {
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Accueil', icon: LayoutDashboard },
   { to: '/planning', label: 'Planning', icon: CalendarDays },
-  { to: '/presence', label: 'Présence', icon: Radio },
+  // Masqué si aucun magasin de l'utilisateur ne pointe (décision #47).
+  { to: '/presence', label: 'Présence', icon: Radio, clockingOnly: true },
   { to: '/approvals', label: 'Shift market', icon: ArrowLeftRight },
   { to: '/team', label: 'Équipe', icon: Users },
   { to: '/absences', label: 'Absences', icon: CalendarOff },
@@ -48,6 +51,9 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
+  const scope = useSiteScope().data;
+  // Tant que les magasins ne sont pas chargés, l'onglet reste affiché.
+  const hasClocking = !scope || clockingSites(scope.managedSites).length > 0;
   // Repliable surtout pour la page Planning (grille large, décision #12) —
   // persisté en localStorage pour ne pas revenir déplié à chaque navigation
   // ou rechargement. Best-effort : une exception ici (mode privé, storage
@@ -83,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
         <nav className="app-sidebar-nav" style={styles.nav}>
-          {NAV_ITEMS.filter((item) => !item.adminOnly || user?.role === 'admin').map((item) => (
+          {NAV_ITEMS.filter((item) => (!item.adminOnly || user?.role === 'admin') && (!item.clockingOnly || hasClocking)).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

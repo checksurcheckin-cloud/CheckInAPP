@@ -109,7 +109,10 @@ function TodaySection({ data }: { data: ManagerDashboard }) {
   const unclocked = data.sites.filter((s) => s.workSource === 'schedule');
   return (
     <section style={styles.section}>
-      <SectionHeader title="Aujourd'hui" link={{ to: '/presence', label: 'Présence en direct' }} />
+      <SectionHeader
+        title="Aujourd'hui"
+        link={unclocked.length < data.sites.length ? { to: '/presence', label: 'Présence en direct' } : undefined}
+      />
       {unclocked.length > 0 ? (
         <p style={styles.unclockedNote}>
           Sans pointage (prestations depuis l’horaire) : {unclocked.map((s) => s.name).join(', ')} — ni présence ni

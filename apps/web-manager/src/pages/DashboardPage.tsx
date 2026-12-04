@@ -104,9 +104,18 @@ export function DashboardPage() {
 function TodaySection({ data }: { data: ManagerDashboard }) {
   const { today } = data;
   const multiSite = data.sites.length > 1;
+  // Magasins en mode horaire (décision #47) : pas de pointage, donc pas de
+  // retards ni de présence à suivre.
+  const unclocked = data.sites.filter((s) => s.workSource === 'schedule');
   return (
     <section style={styles.section}>
       <SectionHeader title="Aujourd'hui" link={{ to: '/presence', label: 'Présence en direct' }} />
+      {unclocked.length > 0 ? (
+        <p style={styles.unclockedNote}>
+          Sans pointage (prestations depuis l’horaire) : {unclocked.map((s) => s.name).join(', ')} — ni présence ni
+          retards suivis pour {unclocked.length > 1 ? 'ces magasins' : 'ce magasin'}.
+        </p>
+      ) : null}
       <div style={styles.statGrid}>
         <Stat icon={UserCheck} tone="success" value={today.present} label="En poste" />
         <Stat icon={Coffee} tone="neutral" value={today.onBreak} label="En pause" />
@@ -481,6 +490,7 @@ const styles: Record<string, React.CSSProperties> = {
   title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, margin: 0 },
   subtitle: { margin: '2px 0 0', fontSize: typography.sizes.sm, color: colors.textSecondary },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
+  unclockedNote: { margin: `0 0 ${spacing.md}px`, color: colors.textSecondary, fontSize: typography.sizes.sm },
   error: { color: colors.danger, fontSize: typography.sizes.sm },
   inlineLink: { border: 'none', background: 'transparent', color: colors.primary, fontWeight: 600, cursor: 'pointer', padding: 0 },
   section: { marginBottom: spacing.xl },

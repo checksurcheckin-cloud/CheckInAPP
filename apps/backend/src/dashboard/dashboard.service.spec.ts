@@ -135,6 +135,19 @@ describe('DashboardService', () => {
     expect(today.openShifts[0]).toEqual(expect.objectContaining({ shiftId: 's-open', roleNeeded: 'Caisse' }));
   });
 
+  it('flags no late arrival on a site that does not clock in (decision #47)', async () => {
+    prisma.site.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        [siteA, siteB]
+          .filter((site) => !where.id || where.id.in.includes(site.id))
+          .map((site) => (site.id === 'site-a' ? { ...site, workSource: 'schedule' } : site)),
+      ),
+    );
+    const { today, sites } = await service.get(admin, undefined, NOW);
+    expect(today.late).toEqual([]);
+    expect(sites.find((site) => site.id === 'site-a')?.workSource).toBe('schedule');
+  });
+
   it('counts what waits for an action', async () => {
     prisma.shift.count.mockResolvedValueOnce(1).mockResolvedValueOnce(3);
     const { toHandle } = await service.get(admin, undefined, NOW);

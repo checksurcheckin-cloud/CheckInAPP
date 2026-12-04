@@ -1411,6 +1411,13 @@ Cible : PME de 20-100 employés par site.
       l'horaire », « … depuis le pointage » ou « Calculer les prestations »
       (magasins mélangés) ; le bandeau de période indique la source. Signal
       `sites:changed` (et `shifts:changed`) recharge aussi les prestations.
+    - **Un magasin en mode horaire est traité comme « sans pointage »** :
+      le tableau de bord n'y compte aucun retard (`lateCandidates`, sinon tout
+      shift commencé y serait « en retard ») et le signale (« Sans pointage… »,
+      `ManagerDashboard.sites[].workSource`) ; la présence en direct explique
+      pourquoi elle est vide. Le pointage n'y est pas coupé pour autant : le QR
+      et le GPS du téléphone restent réglés par entreprise / employé
+      (décision #35), PIN et badge toujours ouverts (décision #2).
 
 ## Stack
 

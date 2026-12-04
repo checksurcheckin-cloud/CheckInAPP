@@ -336,7 +336,8 @@ export interface DashboardPerson {
 
 export interface ManagerDashboard {
   generatedAt: string;
-  sites: { id: string; name: string }[];
+  // workSource 'schedule' = magasin sans pointage : pas de retards suivis.
+  sites: { id: string; name: string; workSource: WorkSource }[];
   planningMode: PlanningMode;
   today: {
     date: string; // YYYY-MM-DD

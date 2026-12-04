@@ -91,6 +91,9 @@ export function PresenceLivePage() {
   const selectedEmployee = present.find((e) => e.id === selectedEmployeeId) ?? null;
   const closeDetail = useCallback(() => setSelectedEmployeeId(null), []);
   const onSiteDuty = present.filter((e) => e.status !== 'left').length;
+  // Magasin en mode horaire (décision #47) : on n'y pointe pas, la présence
+  // reste vide — on le dit plutôt que de laisser croire à une panne.
+  const unclocked = sites.find((s) => s.id === selectedSiteId)?.workSource === 'schedule';
 
   useEffect(() => {
     if (!selectedSiteId && sites.length > 0) setSelectedSiteId(sites[0].id);
@@ -130,7 +133,11 @@ export function PresenceLivePage() {
       {isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : present.length === 0 ? (
-        <p style={styles.muted}>Personne n'a pointé aujourd'hui sur ce site.</p>
+        <p style={styles.muted}>
+          {unclocked
+            ? 'Ce magasin ne pointe pas : ses prestations sont calculées depuis l’horaire publié (réglage du site). La présence en direct n’y est pas suivie.'
+            : "Personne n'a pointé aujourd'hui sur ce site."}
+        </p>
       ) : (
         <>
           <p style={styles.summary}>

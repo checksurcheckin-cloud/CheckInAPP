@@ -26,7 +26,7 @@ const LIST_LIMIT = 8;
 const FULL_DAY_START = '00:00';
 const FULL_DAY_END = '23:59';
 
-type SiteInfo = { id: string; name: string; timezone: string };
+type SiteInfo = { id: string; name: string; timezone: string; workSource: 'clock' | 'schedule' };
 
 export interface DashboardPerson {
   userId: string;
@@ -36,7 +36,8 @@ export interface DashboardPerson {
 export interface ManagerDashboard {
   generatedAt: string;
   // Magasins couverts par ce tableau de bord (un seul si siteId est donné).
-  sites: { id: string; name: string }[];
+  // workSource 'schedule' = magasin sans pointage (décision #47).
+  sites: { id: string; name: string; workSource: 'clock' | 'schedule' }[];
   planningMode: 'free' | 'needs';
   today: {
     date: string;
@@ -199,7 +200,7 @@ export class DashboardService {
 
     // --- Aujourd'hui -------------------------------------------------------
     const dashboard = empty;
-    dashboard.sites = sites.map(({ id, name }) => ({ id, name }));
+    dashboard.sites = sites.map(({ id, name, workSource }) => ({ id, name, workSource }));
     for (const [sId, presence] of presenceBySite) {
       for (const p of presence) {
         if (p.status === 'present') dashboard.today.present++;
@@ -255,8 +256,12 @@ export class DashboardService {
       .filter((s) => s.startsAt > now)
       .reduce((n, s) => n + s.assignments.length, 0);
 
+    // Un magasin en mode horaire ne pointe pas (décision #47) : pas de retard
+    // à y signaler, l'arrivée n'y est jamais enregistrée.
     const lateCandidates = todayShifts.filter(
-      (s) => s.assignments.length > 0 && s.startsAt.getTime() <= now.getTime() - LATE_AFTER_MINUTES * 60_000 && s.endsAt > now,
+      (s) =>
+        siteById.get(s.siteId)?.workSource !== 'schedule' &&
+        s.assignments.length > 0 && s.startsAt.getTime() <= now.getTime() - LATE_AFTER_MINUTES * 60_000 && s.endsAt > now,
     );
     if (lateCandidates.length > 0) {
       const earliest = Math.min(...lateCandidates.map((s) => s.startsAt.getTime()));
@@ -459,7 +464,7 @@ export class DashboardService {
     const scope = await this.siteScope.managedSiteIds(user);
     const sites = await this.prisma.site.findMany({
       where: { companyId: user.companyId, ...(scope ? { id: { in: scope } } : {}) },
-      select: { id: true, name: true, timezone: true },
+      select: { id: true, name: true, timezone: true, workSource: true },
       orderBy: { name: 'asc' },
     });
     if (!siteId) return sites.map((s) => ({ ...s, timezone: s.timezone ?? 'Europe/Brussels' }));

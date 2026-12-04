@@ -11,12 +11,14 @@ type Props = {
   complianceIssues?: ComplianceViolation[];
   // Contrat non renseigné : contrôlé comme un temps plein majeur.
   missingContract?: boolean;
+  // Employé d'un autre site venu en renfort (nom de son site).
+  reinforcementFrom?: string;
 };
 
 // Première colonne de la grille planning, une ligne par employé : photo
 // (initiales tant qu'il n'y a pas de vraie photo de profil dans le modèle
 // User), nom, et total d'heures planifiées sur la période affichée.
-export function EmployeeRowHeader({ user, totalMinutes, complianceIssues = [], missingContract = false }: Props) {
+export function EmployeeRowHeader({ user, totalMinutes, complianceIssues = [], missingContract = false, reinforcementFrom }: Props) {
   return (
     <div style={styles.row}>
       <span style={styles.avatar}>
@@ -27,6 +29,11 @@ export function EmployeeRowHeader({ user, totalMinutes, complianceIssues = [], m
         <span style={styles.name}>
           {user.firstName} {user.lastName}
         </span>
+        {reinforcementFrom ? (
+          <span style={styles.reinforcement} title={`Rattaché(e) à ${reinforcementFrom}, avec un shift sur ce site`}>
+            Renfort · {reinforcementFrom}
+          </span>
+        ) : null}
         <span style={styles.hours}>
           {formatDurationLabel(totalMinutes)}{' '}
           <ComplianceBadge violations={complianceIssues} showCount />
@@ -65,6 +72,14 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
   },
   textCol: { display: 'flex', flexDirection: 'column', minWidth: 0 },
+  reinforcement: {
+    fontSize: 11,
+    fontWeight: 600,
+    color: '#6D28D9',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
   name: {
     fontSize: typography.sizes.sm,
     fontWeight: 600,

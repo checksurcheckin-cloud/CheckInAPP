@@ -615,6 +615,10 @@ Cible : PME de 20-100 employés par site.
       un mismatch site/employé. web-manager `PlanningPage` filtre
       `employees` côté client avec la même règle (pas de nouvel appel réseau
       au changement de site sélectionné, la liste complète est déjà chargée).
+      Exception : un employé d'un autre site qui a un shift sur le site
+      affiché cette semaine (renfort) a aussi sa ligne, après les autres,
+      étiquetée « Renfort · <son site> » — sinon son shift et ses alertes de
+      conformité seraient comptés sur ce site sans être visibles.
       Si un vrai cloisonnement métier devient nécessaire (ex. présence,
       assignation), ce sera une décision produit séparée et explicite — ne
       pas l'ajouter par extension silencieuse de cette décision-ci.

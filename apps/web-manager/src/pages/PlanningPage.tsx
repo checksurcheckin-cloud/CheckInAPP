@@ -515,9 +515,21 @@ export function PlanningPage() {
   // Un employé sans site assigné (siteId: null) reste visible sur TOUS les
   // sites plutôt que de disparaître partout tant qu'il n'a pas été rattaché
   // via la page Équipe — voir CLAUDE.md décision #25.
-  const employees = users.filter(
+  //
+  // Un employé d'un autre site qui a un shift sur ce site cette semaine (un
+  // renfort — l'assignation entre sites est permise) a aussi sa ligne, après
+  // les autres : sinon son shift et ses alertes seraient là sans être visibles.
+  const homeEmployees = users.filter(
     (u) => u.role === 'employee' && (u.siteId == null || u.siteId === selectedSiteId),
   );
+  const assignedHere = new Set(
+    shifts.flatMap((s) => (s.assignments ?? []).filter((a) => a.status !== 'cancelled').map((a) => a.userId)),
+  );
+  const reinforcements = users.filter(
+    (u) => !homeEmployees.includes(u) && assignedHere.has(u.id),
+  );
+  const employees = [...homeEmployees, ...reinforcements];
+  const siteNameOf = (id: string | null | undefined) => sites.find((site) => site.id === id)?.name ?? 'autre site';
   // Triés par heure de début pour la bibliothèque de modèles — "HH:mm" se
   // compare correctement en chaîne (zero-padded), pas besoin de parser.
   // N'affecte ni l'ordre stocké (saveShiftTemplates garde l'ordre de
@@ -885,6 +897,7 @@ export function PlanningPage() {
                 <React.Fragment key={user.id}>
                   <EmployeeRowHeader
                     user={user}
+                    reinforcementFrom={reinforcements.includes(user) ? siteNameOf(user.siteId) : undefined}
                     totalMinutes={totalMinutesForEmployee(user.id)}
                     complianceIssues={compliance.byUser.get(user.id)}
                     missingContract={compliance.missingContract.has(user.id)}

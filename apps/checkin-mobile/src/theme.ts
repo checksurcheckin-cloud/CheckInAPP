@@ -116,7 +116,10 @@ export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48
 
 export const radius = { sm: 8, md: 12, lg: 16, full: 999 } as const;
 
-export const sizes = { touchMin: 44, input: 48, button: 52 } as const;
+// tabBarClearance : place à laisser sous le contenu d'un écran à onglets pour
+// qu'il ne passe pas sous la barre flottante (FloatingTabBar : 22 du bas +
+// 66 de haut) — ajout signalé.
+export const sizes = { touchMin: 44, input: 48, button: 52, tabBarClearance: 104 } as const;
 
 // Ajout à la charte (signalé) : états (BRAND.md § Composants de base).
 export const opacity = { pressed: 0.8, disabled: 0.4 } as const;

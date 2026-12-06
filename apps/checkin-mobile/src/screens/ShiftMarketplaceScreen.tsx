@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Pressable, StyleSheet, RefreshControl, ActivityIndicator, Modal } from 'react-native';
 import {
   ArrowLeftRight,
@@ -10,11 +10,9 @@ import {
   Clock,
   Coffee,
   Hourglass,
-  MapPin,
   Megaphone,
   Sparkles,
   Store,
-  Zap,
 } from 'lucide-react-native';
 import type { Availability, OpenShiftOffer, Shift, ShiftAssignment, Site, User } from '@horaires/shared-types';
 import { useQueryClient } from '@tanstack/react-query';
@@ -95,11 +93,11 @@ function relativeDayLabel(iso: string) {
 // retire pas un shift d'échange à son propriétaire d'origine (voir CLAUDE.md).
 // Pas de création d'horaires ici — uniquement le cycle offer/candidater.
 //
-// Liste verticale, lieu mis en avant (bandeau coloré par site + adresse) et
-// filtre par site : sur un marché ouvert à plusieurs magasins, « où » compte
+// Liste verticale de cartes sobres (date, horaire, magasin, durée) et filtre
+// par site : sur un marché ouvert à plusieurs magasins, « où » compte
 // autant que « quand ».
 export function ShiftMarketplaceScreen() {
-  const { colors: c, shiftPalette } = useTheme();
+  const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -241,15 +239,6 @@ export function ShiftMarketplaceScreen() {
   };
 
   const siteById = useMemo(() => new Map(sites.map((s) => [s.id, s])), [sites]);
-  // Une couleur stable par site (ordre de la liste des sites), pour qu'un
-  // magasin se reconnaisse d'un coup d'œil d'une carte à l'autre.
-  const siteColor = useCallback(
-    (siteId: string) => {
-      const index = sites.findIndex((s) => s.id === siteId);
-      return shiftPalette[(index < 0 ? 0 : index) % shiftPalette.length];
-    },
-    [sites, shiftPalette],
-  );
   const userName = (userId: string) => {
     const u = users.find((candidate) => candidate.id === userId);
     return u ? `${u.firstName} ${u.lastName}` : 'Un collègue';
@@ -269,120 +258,106 @@ export function ShiftMarketplaceScreen() {
   const renderCard = (row: Row) => {
     const busy = busyId === row.id;
     const site = siteById.get(row.shift.siteId);
-    const tint = siteColor(row.shift.siteId);
     const start = new Date(row.shift.startsAt);
     const alreadyApplied = row.kind === 'offer' && row.hasApplied;
     const pendingOffer = row.kind === 'own' && row.assignment.status === 'offered';
     const done = alreadyApplied || pendingOffer;
+    const isSwap = row.kind === 'offer' && row.entry.kind === 'swap';
 
     return (
       <View key={row.id} style={styles.card}>
-        <View style={styles.cardInner}>
-        <View style={[styles.siteBand, { backgroundColor: tint.bg }]}>
-          <View style={styles.siteIcon}>
-            <Store size={16} strokeWidth={2} color={tint.fg} />
-          </View>
-          <View style={styles.siteTextWrap}>
-            <Text style={[styles.siteName, { color: tint.fg }]} numberOfLines={1}>
-              {site?.name ?? 'Site'}
-            </Text>
-            {site?.address ? (
-              <View style={styles.addressRow}>
-                <MapPin size={12} strokeWidth={2} color={tint.fg} />
-                <Text style={[styles.siteAddress, { color: tint.fg }]} numberOfLines={1}>
-                  {site.address}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          {row.kind === 'offer' ? (
-            <View style={styles.kindPill}>
-              {row.entry.kind === 'swap' ? (
-                <ArrowLeftRight size={12} strokeWidth={2} color={c.text} />
-              ) : (
-                <Sparkles size={12} strokeWidth={2} color={c.text} />
-              )}
-              <Text style={styles.kindPillText}>
-                {row.entry.kind === 'swap' ? 'Échange' : 'Libre'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-
-        <View style={styles.cardBody}>
+        <View style={styles.cardTop}>
           <View style={styles.dateBlock}>
-            <Text style={styles.dateDay}>{start.getDate()}</Text>
             <Text style={styles.dateMonth}>
               {start.toLocaleDateString('fr-BE', { month: 'short' }).replace('.', '')}
             </Text>
+            <Text style={styles.dateDay}>{start.getDate()}</Text>
           </View>
           <View style={styles.timeWrap}>
             <Text style={styles.relativeDay}>{relativeDayLabel(row.shift.startsAt)}</Text>
             <Text style={styles.timeRange}>
               {formatTime(row.shift.startsAt)} – {formatTime(row.shift.endsAt)}
             </Text>
-            <View style={styles.metaRow}>
-              <View style={styles.metaChip}>
-                <Clock size={14} strokeWidth={2} color={c.textSecondary} />
-                <Text style={styles.metaText}>{formatDuration(row.shift)}</Text>
-              </View>
-              {row.shift.roleNeeded ? (
-                <View style={styles.metaChip}>
-                  <Briefcase size={14} strokeWidth={2} color={c.textSecondary} />
-                  <Text style={styles.metaText}>{row.shift.roleNeeded}</Text>
-                </View>
-              ) : null}
-            </View>
           </View>
+          {row.kind === 'offer' ? (
+            <View style={[styles.kindPill, isSwap ? styles.kindPillSwap : styles.kindPillOpen]}>
+              {isSwap ? (
+                <ArrowLeftRight size={12} strokeWidth={2} color={c.neutral.fg} />
+              ) : (
+                <Sparkles size={12} strokeWidth={2} color={c.primary} />
+              )}
+              <Text style={[styles.kindPillText, isSwap ? styles.kindPillTextSwap : styles.kindPillTextOpen]}>
+                {isSwap ? 'Échange' : 'Libre'}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
-        {row.kind === 'offer' && row.entry.offeredBy ? (
-          <View style={styles.byRow}>
-            <View style={styles.miniAvatar}>
-              <Text style={styles.miniAvatarText}>{initials(userName(row.entry.offeredBy))}</Text>
-            </View>
-            <Text style={styles.byName}>
-              Proposé par <Text style={styles.byNameStrong}>{userName(row.entry.offeredBy)}</Text>
+        <View style={styles.details}>
+          <View style={styles.detailRow}>
+            <Store size={16} strokeWidth={2} color={c.textTertiary} />
+            <Text style={styles.siteName} numberOfLines={1}>
+              {site?.name ?? 'Site'}
+              {site?.address ? <Text style={styles.siteAddress}>{`  ·  ${site.address}`}</Text> : null}
             </Text>
           </View>
-        ) : row.kind === 'offer' ? (
-          <View style={styles.byRow}>
-            <View style={[styles.miniAvatar, styles.openSlotIcon]}>
-              <Megaphone size={14} strokeWidth={2} color={c.primary} />
-            </View>
-            <Text style={styles.byName}>Créneau ouvert par votre manager</Text>
+          <View style={styles.detailRow}>
+            <Clock size={16} strokeWidth={2} color={c.textTertiary} />
+            <Text style={styles.detailText}>{formatDuration(row.shift)}</Text>
+            {row.shift.roleNeeded ? (
+              <>
+                <Briefcase size={16} strokeWidth={2} color={c.textTertiary} style={styles.detailIconGap} />
+                <Text style={styles.detailText} numberOfLines={1}>{row.shift.roleNeeded}</Text>
+              </>
+            ) : null}
           </View>
-        ) : null}
-
-        <Pressable
-          style={({ pressed }) => [
-            styles.cta,
-            done && styles.ctaDone,
-            pressed && !done && styles.ctaPressed,
-            busy && styles.ctaBusy,
-          ]}
-          disabled={busy || done}
-          onPress={() => (row.kind === 'own' ? offerShift(row.assignment.id) : takeShift(row.entry))}
-        >
-          {busy ? (
-            <ActivityIndicator color={c.onPrimary} size="small" />
-          ) : done ? (
-            <>
-              {alreadyApplied ? (
-                <CircleCheck size={18} strokeWidth={2} color={c.success.fg} />
+          {row.kind === 'offer' ? (
+            <View style={styles.detailRow}>
+              {row.entry.offeredBy ? (
+                <>
+                  <View style={styles.miniAvatar}>
+                    <Text style={styles.miniAvatarText}>{initials(userName(row.entry.offeredBy))}</Text>
+                  </View>
+                  <Text style={styles.detailText} numberOfLines={1}>
+                    Proposé par <Text style={styles.detailStrong}>{userName(row.entry.offeredBy)}</Text>
+                  </Text>
+                </>
               ) : (
-                <Hourglass size={18} strokeWidth={2} color={c.success.fg} />
+                <>
+                  <Megaphone size={16} strokeWidth={2} color={c.textTertiary} />
+                  <Text style={styles.detailText}>Ouvert par votre manager</Text>
+                </>
               )}
-              <Text style={styles.ctaDoneText}>{alreadyApplied ? 'Candidature envoyée' : 'Proposé, en attente de preneur'}</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.ctaText}>{row.kind === 'own' ? 'Proposer à mes collègues' : 'Je prends ce shift'}</Text>
-              <ArrowRight size={18} strokeWidth={2} color={c.onPrimary} />
-            </>
-          )}
-        </Pressable>
+            </View>
+          ) : null}
         </View>
+
+        {done ? (
+          <View style={styles.doneRow}>
+            {alreadyApplied ? (
+              <CircleCheck size={18} strokeWidth={2} color={c.success.fg} />
+            ) : (
+              <Hourglass size={18} strokeWidth={2} color={c.success.fg} />
+            )}
+            <Text style={styles.doneText}>{alreadyApplied ? 'Candidature envoyée' : 'Proposé, en attente de preneur'}</Text>
+          </View>
+        ) : (
+          <Pressable
+            style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed, busy && styles.ctaBusy]}
+            disabled={busy}
+            onPress={() => (row.kind === 'own' ? offerShift(row.assignment.id) : takeShift(row.entry))}
+            accessibilityRole="button"
+          >
+            {busy ? (
+              <ActivityIndicator color={c.onPrimary} size="small" />
+            ) : (
+              <>
+                <Text style={styles.ctaText}>{row.kind === 'own' ? 'Proposer à mes collègues' : 'Je prends ce shift'}</Text>
+                <ArrowRight size={18} strokeWidth={2} color={c.onPrimary} />
+              </>
+            )}
+          </Pressable>
+        )}
       </View>
     );
   };
@@ -394,15 +369,14 @@ export function ShiftMarketplaceScreen() {
       </Pressable>
       {[...siteCounts.entries()].map(([siteId, count]) => {
         const active = activeFilter === siteId;
-        const tint = siteColor(siteId);
         return (
           <Pressable
             key={siteId}
-            style={[styles.chip, active && { backgroundColor: tint.fg, borderColor: tint.fg }]}
+            style={[styles.chip, active && styles.chipActive]}
             onPress={() => setSiteFilter(active ? null : siteId)}
           >
-            <View style={[styles.chipDot, { backgroundColor: active ? c.background : tint.fg }]} />
-            <Text style={[styles.chipText, active && styles.chipTextOnTint]}>
+            <Store size={14} strokeWidth={2} color={active ? c.onPrimary : c.textSecondary} />
+            <Text style={[styles.chipText, active && styles.chipTextActive]}>
               {siteById.get(siteId)?.name ?? 'Site'} · {count}
             </Text>
           </Pressable>
@@ -434,15 +408,21 @@ export function ShiftMarketplaceScreen() {
             </View>
           </View>
 
+          {/* Résumé : un nombre à prendre, sur fond vert pâle (pas un bloc
+              vert plein, réservé au bouton principal de chaque carte). */}
           <View style={styles.hero}>
-            <View style={styles.heroIcon}>
-              <Zap size={20} strokeWidth={2} color={c.onPrimary} />
-            </View>
+            {toTake === 0 ? (
+              <View style={styles.heroIcon}>
+                <Coffee size={22} strokeWidth={2} color={c.primary} />
+              </View>
+            ) : (
+              <Text style={styles.heroCount}>{toTake}</Text>
+            )}
             <View style={styles.heroText}>
               <Text style={styles.heroTitle}>
                 {toTake === 0
                   ? 'Rien à prendre pour le moment'
-                  : `${toTake} shift${toTake > 1 ? 's' : ''} à prendre`}
+                  : `shift${toTake > 1 ? 's' : ''} à prendre`}
               </Text>
               <Text style={styles.heroSubtitle}>
                 {toTake === 0
@@ -544,7 +524,7 @@ export function ShiftMarketplaceScreen() {
 const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opacity, badge, floatingShadow }: Theme) =>
   StyleSheet.create({
     container: { flex: 1, backgroundColor: c.background },
-    scrollContent: { paddingTop: spacing.xxl, paddingBottom: spacing.xxxl },
+    scrollContent: { paddingTop: spacing.xxl, paddingBottom: sizes.tabBarClearance },
     px: { paddingHorizontal: spacing.lg },
     pxMargin: { marginHorizontal: spacing.lg },
 
@@ -568,19 +548,20 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
       marginTop: spacing.lg,
       padding: spacing.lg,
       borderRadius: radius.md,
-      backgroundColor: c.primary,
+      backgroundColor: c.primarySoft,
     },
     heroIcon: {
       width: sizes.touchMin,
       height: sizes.touchMin,
       borderRadius: radius.md,
-      backgroundColor: c.onPrimarySubtle,
+      backgroundColor: c.background,
       alignItems: 'center',
       justifyContent: 'center',
     },
+    heroCount: { ...typography.display, color: c.primary, fontVariant: ['tabular-nums'], minWidth: sizes.touchMin, textAlign: 'center' },
     heroText: { flex: 1 },
-    heroTitle: { ...typography.heading, color: c.onPrimary },
-    heroSubtitle: { ...typography.caption, fontFamily: fonts.medium, color: c.onPrimaryMuted, marginTop: spacing.xs },
+    heroTitle: { ...typography.heading, color: c.text },
+    heroSubtitle: { ...typography.small, color: c.textSecondary, marginTop: spacing.xs },
 
     stickyBar: { backgroundColor: c.background, paddingTop: spacing.lg, paddingBottom: spacing.md },
     segmented: {
@@ -607,79 +588,57 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
       backgroundColor: c.background,
     },
     chipActive: { backgroundColor: c.primary, borderColor: c.primary },
-    chipDot: { width: spacing.sm, height: spacing.sm, borderRadius: radius.full },
     chipText: { ...typography.caption, color: c.text },
     chipTextActive: { color: c.onPrimary },
-    chipTextOnTint: { color: c.background },
 
     bannerWrap: { marginTop: spacing.sm },
     loader: { marginTop: spacing.xxxl },
     list: { gap: spacing.md, marginTop: spacing.sm },
 
-    // Pas d'ombre (charte) : la carte se détache par sa bordure ; `overflow:
-    // hidden` arrondit le bandeau du site.
+    // Pas d'ombre (charte) : la carte se détache par sa bordure.
     card: {
       backgroundColor: c.background,
       borderRadius: radius.md,
       borderWidth: 1,
       borderColor: c.border,
+      padding: spacing.lg,
+      gap: spacing.lg,
     },
-    cardInner: { borderRadius: radius.md, overflow: 'hidden' },
-    siteBand: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.md,
-      paddingHorizontal: spacing.lg,
-      paddingVertical: spacing.md,
-    },
-    siteIcon: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.sm,
-      backgroundColor: c.background,
+    cardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    dateBlock: {
+      width: 52,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      backgroundColor: c.primarySoft,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    siteTextWrap: { flex: 1 },
-    siteName: { ...typography.bodyStrong, fontFamily: fonts.bold },
-    addressRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
-    siteAddress: { ...typography.caption, fontFamily: fonts.medium, flexShrink: 1 },
+    dateMonth: { ...typography.caption, color: c.primary, textTransform: 'uppercase' },
+    dateDay: { ...typography.heading, fontFamily: fonts.extrabold, color: c.primary, fontVariant: ['tabular-nums'] },
+    timeWrap: { flex: 1 },
+    relativeDay: { ...typography.caption, color: c.textSecondary, textTransform: 'capitalize' },
+    timeRange: { ...typography.title, color: c.text, fontVariant: ['tabular-nums'] },
     kindPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.xs,
       ...badge,
       borderRadius: radius.full,
-      backgroundColor: c.background,
+      alignSelf: 'flex-start',
     },
-    kindPillText: { ...typography.caption, color: c.text },
+    kindPillOpen: { backgroundColor: c.primarySoft },
+    kindPillSwap: { backgroundColor: c.neutral.bg },
+    kindPillText: { ...typography.caption },
+    kindPillTextOpen: { color: c.primary },
+    kindPillTextSwap: { color: c.neutral.fg },
 
-    cardBody: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-    dateBlock: {
-      width: 56,
-      height: 60,
-      borderRadius: radius.md,
-      backgroundColor: c.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    dateDay: { ...typography.title, color: c.text, fontVariant: ['tabular-nums'] },
-    dateMonth: { ...typography.caption, fontFamily: fonts.bold, color: c.textSecondary, textTransform: 'uppercase' },
-    timeWrap: { flex: 1 },
-    relativeDay: { ...typography.caption, color: c.textSecondary, textTransform: 'capitalize' },
-    timeRange: { ...typography.title, color: c.text, marginTop: spacing.xs, fontVariant: ['tabular-nums'] },
-    metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
-    metaChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      ...badge,
-      borderRadius: radius.full,
-      backgroundColor: c.neutral.bg,
-    },
-    metaText: { ...typography.caption, color: c.textSecondary, fontVariant: ['tabular-nums'] },
-
-    byRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
+    details: { gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: c.border },
+    detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    detailIconGap: { marginLeft: spacing.sm },
+    siteName: { ...typography.small, fontFamily: fonts.semibold, color: c.text, flexShrink: 1 },
+    siteAddress: { fontFamily: fonts.medium, color: c.textTertiary },
+    detailText: { ...typography.small, color: c.textSecondary, flexShrink: 1, fontVariant: ['tabular-nums'] },
+    detailStrong: { fontFamily: fonts.semibold, color: c.text },
     miniAvatar: {
       width: spacing.xl,
       height: spacing.xl,
@@ -689,16 +648,12 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
       justifyContent: 'center',
     },
     miniAvatarText: { ...typography.caption, fontFamily: fonts.bold, color: c.primary },
-    openSlotIcon: { backgroundColor: c.primarySoft },
-    byName: { ...typography.caption, fontFamily: fonts.medium, color: c.textSecondary, flexShrink: 1 },
-    byNameStrong: { fontFamily: fonts.bold, color: c.text },
 
     cta: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: spacing.sm,
-      margin: spacing.lg,
       minHeight: sizes.button,
       backgroundColor: c.primary,
       borderRadius: radius.md,
@@ -706,8 +661,16 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
     ctaPressed: { backgroundColor: c.primaryPressed },
     ctaBusy: { opacity: opacity.disabled },
     ctaText: { ...typography.bodyStrong, color: c.onPrimary },
-    ctaDone: { backgroundColor: c.success.bg },
-    ctaDoneText: { ...typography.small, fontFamily: fonts.bold, color: c.success.fg },
+    doneRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      minHeight: sizes.button,
+      borderRadius: radius.md,
+      backgroundColor: c.success.bg,
+    },
+    doneText: { ...typography.small, fontFamily: fonts.bold, color: c.success.fg },
 
     modalOverlay: {
       flex: 1,

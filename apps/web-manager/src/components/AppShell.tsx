@@ -14,11 +14,11 @@ import {
   ClipboardList,
   LayoutDashboard,
   CalendarOff,
-  Receipt,
   ClipboardCheck,
 } from 'lucide-react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
+import { PayrollScrollIcon } from './PayrollScrollIcon';
 import { useSiteScope } from '../lib/queries';
 import { clockingSites } from '../lib/siteScope';
 
@@ -47,7 +47,7 @@ const NAV_ITEMS = [
   // site, et ne touche pas aux réglages de l'entreprise.
   { to: '/needs', label: 'Besoins', icon: ClipboardList, adminOnly: true },
   { to: '/sites', label: 'Sites', icon: MapPin, adminOnly: true },
-  { to: '/pay-codes', label: 'Codes de paie', icon: Receipt, adminOnly: true },
+  { to: '/pay-codes', label: 'Codes de paie', icon: PayrollScrollIcon, adminOnly: true },
   { to: '/settings', label: 'Réglages', icon: Settings, adminOnly: true },
 ];
 

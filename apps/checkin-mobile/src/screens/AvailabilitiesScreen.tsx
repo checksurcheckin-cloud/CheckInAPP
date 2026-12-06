@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl, ActivityIndicator, Modal } from 'react-native';
-import { Check, ChevronLeft, ChevronRight, Pencil, Repeat, X } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Pencil, Repeat, X } from 'lucide-react-native';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Availability } from '@horaires/shared-types';
@@ -406,6 +406,17 @@ export function AvailabilitiesScreen() {
     }
   };
 
+  // Plage en cours d'édition différente de ce qui est enregistré pour ce
+  // jour (un jour bloqué toute la journée n'a pas encore de plage : ouvrir
+  // l'éditeur y propose déjà une modification).
+  const rangeDirty = (() => {
+    if (editingDay === null || isPastDay(weekDates[editingDay])) return false;
+    const effective = overrideForDay.get(editingDay) ?? recordForDay.get(editingDay);
+    if (!effective || effective.isAvailable || isFullDayBlock(effective)) return true;
+    const saved = describeUnavailableRange(effective);
+    return saved.mode !== rangeMode || saved.time !== rangeTime;
+  })();
+
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
@@ -454,7 +465,7 @@ export function AvailabilitiesScreen() {
       {banner ? <ConfirmationBanner kind={banner.kind} message={banner.message} onHide={() => setBanner(null)} /> : null}
 
       <ScrollView
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, rangeDirty && styles.listWithSaveBar]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
       >
@@ -577,9 +588,6 @@ export function AvailabilitiesScreen() {
                       </Text>
                       <Text style={styles.timeButtonValue}>{rangeTime}</Text>
                     </Pressable>
-                    <Pressable style={withPressedFeedback(styles.rowSaveBtn)} onPress={saveEditing} accessibilityRole="button" accessibilityLabel="Enregistrer la plage">
-                      <Check size={20} strokeWidth={2} color={c.onPrimary} />
-                    </Pressable>
                     <Pressable style={withPressedFeedback(styles.rowCancelBtn)} onPress={cancelEditing} accessibilityRole="button" accessibilityLabel="Annuler">
                       <X size={20} strokeWidth={2} color={c.textSecondary} />
                     </Pressable>
@@ -632,17 +640,25 @@ export function AvailabilitiesScreen() {
         </View>
       </Modal>
 
-      <View style={styles.saveBar}>
-        <Pressable
-          style={styles.saveBtn}
-          onPress={() => {
-            setEditingDay(null);
-            setBanner({ kind: 'success', message: 'Disponibilités à jour' });
-          }}
-        >
-          <Text style={styles.saveBtnText}>Enregistrer</Text>
-        </Pressable>
-      </View>
+      {/* Les bascules s'enregistrent dès le tap : la seule modification en
+          attente est la plage horaire en cours d'édition — le bouton
+          n'apparaît que lorsqu'elle diffère de ce qui est enregistré. */}
+      {rangeDirty ? (
+        <View style={styles.saveBar}>
+          <Pressable
+            style={withPressedFeedback(styles.saveBtn)}
+            onPress={saveEditing}
+            disabled={busyDay !== null}
+            accessibilityRole="button"
+          >
+            {busyDay !== null ? (
+              <ActivityIndicator color={c.onPrimary} />
+            ) : (
+              <Text style={styles.saveBtnText}>Enregistrer</Text>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -689,7 +705,10 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
     justifyContent: 'center',
   },
 
-  list: { marginTop: spacing.xl, gap: spacing.md, paddingBottom: spacing.xxxl},
+  // Dimanche doit rester au-dessus de la barre d'onglets flottante, et du
+  // bouton Enregistrer quand il est affiché.
+  list: { marginTop: spacing.xl, gap: spacing.md, paddingBottom: sizes.tabBarClearance },
+  listWithSaveBar: { paddingBottom: sizes.tabBarClearance + sizes.button + spacing.lg },
   dayCard: {
     backgroundColor: c.surface,
     borderWidth: 1,
@@ -762,7 +781,6 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
   },
   timeButtonLabel: { ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary, marginBottom: spacing.xs},
   timeButtonValue: { ...typography.small, fontFamily: fonts.bold, color: c.text, fontVariant: ['tabular-nums'] },
-  rowSaveBtn: { width: sizes.touchMin, height: sizes.touchMin, borderRadius: radius.full, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' },
   rowCancelBtn: { width: sizes.touchMin, height: sizes.touchMin, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   resetFullDayText: { ...typography.caption,  color: c.textSecondary, textDecorationLine: 'underline' },
 
@@ -790,7 +808,7 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
   modalCancelBtn: { alignItems: 'center', justifyContent: 'center', minHeight: sizes.touchMin },
   modalCancelBtnText: { color: c.textSecondary, ...typography.small, fontFamily: fonts.semibold },
 
-  saveBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 102 },
+  saveBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: sizes.tabBarClearance },
   saveBtn: {
     backgroundColor: c.primary,
     alignItems: 'center',
@@ -798,5 +816,5 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opac
     minHeight: sizes.button,
     borderRadius: radius.md,
   },
-  saveBtnText: { color: c.onPrimary, ...typography.small, fontFamily: fonts.bold },
+  saveBtnText: { ...typography.bodyStrong, color: c.onPrimary },
 });

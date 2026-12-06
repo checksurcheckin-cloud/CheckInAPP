@@ -37,6 +37,16 @@ export class SiteDevicesController {
     return this.siteDevicesService.enrollBadge(device.companyId, dto);
   }
 
+  // Signal de vie de la tablette, appelé chaque minute par checkin-pos même
+  // au repos : il tient « En ligne » à jour (DeviceJwtStrategy note
+  // lastSeenAt) et fait découvrir à la tablette, par un 401, qu'on a changé
+  // son code d'appairage — sans attendre le prochain pointage.
+  @Get('me')
+  @UseGuards(DeviceAuthGuard)
+  me(@CurrentDevice() device: AuthenticatedDevice) {
+    return { deviceId: device.deviceId, siteId: device.siteId };
+  }
+
   // Annuaire du kiosk : l'employé choisit son nom avant de taper son PIN.
   // Device authentifié, scopé à l'entreprise et au site du device.
   @Get('employees')

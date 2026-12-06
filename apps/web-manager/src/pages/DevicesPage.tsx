@@ -30,7 +30,8 @@ function lastSeenLabel(device: SiteDevice, now: number): { online: boolean; text
 }
 
 // Tablettes de pointage (checkin-pos) : ajout d'une tablette à un magasin et
-// QR d'appairage, nouveau code pour une tablette perdue ou à réinstaller.
+// QR d'appairage, « Réappairer » pour une tablette réinstallée, remplacée,
+// perdue ou volée.
 // Admin et managers, dans leur périmètre (décision #36) : un manager limité
 // voit les autres magasins sans pouvoir y agir.
 export function DevicesPage() {
@@ -133,7 +134,7 @@ export function DevicesPage() {
               <th style={styles.th}>Tablette</th>
               <th style={styles.th}>Magasin</th>
               <th style={styles.th}>État</th>
-              <th style={styles.th}>Code d'appairage</th>
+              <th style={styles.th}>QR créé le</th>
               <th style={styles.th} />
             </tr>
           </thead>
@@ -161,13 +162,12 @@ export function DevicesPage() {
                     </span>
                   </td>
                   <td style={{ ...styles.td, color: colors.textSecondary }}>
-                    depuis le{' '}
                     {new Date(device.qrRotatedAt).toLocaleDateString('fr-BE', { day: 'numeric', month: 'short', year: 'numeric' })}
                   </td>
                   <td style={{ ...styles.td, textAlign: 'right' }}>
                     {canManage ? (
                       <button className="btn" style={styles.secondaryButton} onClick={() => setRotateTarget(device)}>
-                        <RefreshCw size={14} strokeWidth={2} /> Nouveau code
+                        <RefreshCw size={14} strokeWidth={2} /> Réappairer
                       </button>
                     ) : (
                       <span style={styles.muted}>Lecture seule</span>
@@ -211,9 +211,9 @@ export function DevicesPage() {
       <Dialog
         open={rotateTarget !== null}
         variant="warning"
-        title={`Nouveau code pour « ${rotateTarget?.deviceLabel ?? ''} » ?`}
-        message="La tablette actuelle sera déconnectée tout de suite et devra être appairée à nouveau avec le nouveau QR. À utiliser pour une tablette perdue, volée ou remplacée."
-        confirmLabel={busy ? 'Changement…' : 'Changer le code'}
+        title={`Réappairer « ${rotateTarget?.deviceLabel ?? ''} » ?`}
+        message="À utiliser si la tablette a été réinstallée ou remplacée, ou si elle a été perdue ou volée : un nouveau QR d'appairage est créé et l'ancienne tablette est déconnectée (elle ne peut plus pointer)."
+        confirmLabel={busy ? 'Création…' : 'Créer un nouveau QR'}
         cancelLabel="Annuler"
         onConfirm={() => void rotate()}
         onClose={() => setRotateTarget(null)}
@@ -222,7 +222,7 @@ export function DevicesPage() {
       <Dialog
         open={pairing !== null}
         title={`Appairer « ${pairing?.deviceLabel ?? ''} »`}
-        message="Sur la tablette du magasin, ouvrez l'app de pointage et scannez ce QR. Il ne sera plus affiché ensuite : en cas de besoin, générez un nouveau code."
+        message="Sur la tablette du magasin, ouvrez l'app de pointage et scannez ce QR. Il ne sera plus affiché ensuite : pour appairer à nouveau, utilisez « Réappairer »."
         cancelLabel="Terminé"
         onClose={() => setPairing(null)}
       >

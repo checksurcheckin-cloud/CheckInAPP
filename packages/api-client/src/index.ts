@@ -184,6 +184,11 @@ export class ApiClient {
   }
 
   // Annuaire du kiosk : l'employé choisit son nom avant de taper son PIN.
+  // Signal de vie de la tablette (401 = code d'appairage changé).
+  pingDevice() {
+    return this.request<{ deviceId: string; siteId: string }>('GET', '/site-devices/me');
+  }
+
   getKioskEmployees() {
     return this.request<KioskEmployee[]>('GET', '/site-devices/employees');
   }

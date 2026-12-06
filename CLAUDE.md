@@ -1428,17 +1428,24 @@ Cible : PME de 20-100 employés par site.
     `/devices`, `DevicesPage`, admin + managers dans leur périmètre, décision
     #36). Ajouter une tablette (nom + magasin, `POST /site-devices`) affiche
     son QR d'appairage (`{ deviceId, qrSecret }`, lu par `DevicePairingScreen`
-    de checkin-pos) et la saisie manuelle de secours ; « Nouveau code »
-    (`POST /site-devices/:id/rotate-secret`) en génère un autre.
+    de checkin-pos) et la saisie manuelle de secours ; « Réappairer »
+    (`POST /site-devices/:id/rotate-secret`) en génère un autre — seul moyen
+    de ré-appairer (le QR n'est affiché qu'une fois : app réinstallée,
+    tablette remplacée) et de couper une tablette perdue ou volée.
     - **Le `qrSecret` n'est renvoyé qu'à la création et au changement de
       code**, jamais par `GET /site-devices` (qui est en plus réservé
       admin/manager — avant, n'importe quel compte connecté, employé compris,
       lisait les secrets de toutes les tablettes). Perdu = nouveau code.
-    - **Changer le code déconnecte la tablette tout de suite** :
+    - **Réappairer déconnecte l'ancienne tablette tout de suite** :
       `DeviceJwtStrategy` refuse un jeton émis avant `qrRotatedAt` (et celui
       d'une tablette supprimée), `lastSeenAt` repasse à `null`, et checkin-pos
       ré-authentifie au premier 401 (`onUnauthorized`), ce qui la renvoie à
       l'écran d'appairage. Pour une tablette perdue, volée ou remplacée.
+    - **Signal de vie chaque minute** (`GET /site-devices/me`, appelé par
+      checkin-pos même au repos) : sans lui, une tablette sur son écran
+      d'accueil n'appelait jamais l'API — elle ne voyait le changement de code
+      qu'au pointage suivant (il fallait relancer l'app) et n'apparaissait
+      jamais « En ligne ».
     - État « En ligne » = activité dans les 10 dernières minutes (comme la
       console plateforme), liste rechargée chaque minute (pas de signal temps
       réel). Pas de suppression : les pointages référencent la tablette.

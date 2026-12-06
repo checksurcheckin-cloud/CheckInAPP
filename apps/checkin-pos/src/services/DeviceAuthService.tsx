@@ -12,6 +12,7 @@ import { ApiClient, ApiError } from '@horaires/api-client';
 const DEVICE_ID_KEY = 'horaires_pos_device_id';
 const QR_SECRET_KEY = 'horaires_pos_qr_secret';
 
+const HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // token device valide 12h, on rafraîchit avant
 
 // Accès synchrone au token courant pour ApiClient — SecureStore est async,
@@ -132,6 +133,19 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [credentials, refreshOrHandleFailure]);
+
+  // Au repos, la tablette n'appelle pas l'API : ce signal de vie chaque
+  // minute la garde « En ligne » dans le web-manager et lui fait voir tout de
+  // suite un changement de code (401 -> handleUnauthorized -> écran
+  // d'appairage). Une erreur réseau est ignorée (le hors-ligne est géré par le
+  // rafraîchissement du jeton).
+  useEffect(() => {
+    if (!session) return;
+    const interval = setInterval(() => {
+      apiClient.pingDevice().catch(() => {});
+    }, HEARTBEAT_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [session]);
 
   // Un seul ré-essai à la fois ; sans identifiants (déjà dé-appairée), rien.
   const refreshing = useRef(false);

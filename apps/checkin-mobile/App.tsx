@@ -1,13 +1,24 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as ExpoNotifications from 'expo-notifications';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+  createNavigationContainerRef,
+  type Theme as NavigationTheme,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
-import { Sora_600SemiBold, Sora_700Bold } from '@expo-google-fonts/sora';
-import { colors } from '@horaires/ui-tokens';
+import {
+  useFonts,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
+import { useTheme } from './src/theme';
 import type { NotificationType } from '@horaires/shared-types';
 import { AuthProvider, apiClient, useAuth } from './src/services/AuthService';
 import { FloatingTabBar } from './src/components/FloatingTabBar';
@@ -29,8 +40,6 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { NotificationsScreen } from './src/screens/NotificationsScreen';
 import { AbsencesScreen } from './src/screens/AbsencesScreen';
 
-// Écrans manager uniquement
-
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 // Pour ouvrir le bon onglet quand on touche une notification push, depuis
@@ -47,33 +56,44 @@ const navigationRef = createNavigationContainerRef<any>();
  */
 export default function App() {
   const [fontsLoaded] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Sora_600SemiBold,
-    Sora_700Bold,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
   });
+  const { scheme, colors: c } = useTheme();
+  // Fond des écrans et des transitions de navigation aux couleurs du thème
+  // (sinon un éclair blanc entre deux écrans en mode sombre).
+  const navigationTheme = useMemo<NavigationTheme>(() => {
+    const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: { ...base.colors, primary: c.primary, background: c.background, card: c.background, text: c.text, border: c.border },
+    };
+  }, [scheme, c]);
 
-  if (!fontsLoaded) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  if (!fontsLoaded) return <FullScreenLoader />;
 
   return (
     // Le cache sauvegardé sur le téléphone est relu au lancement : le
     // planning s'affiche même sans réseau (voir lib/queryClient.ts).
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthProvider>
-        <NavigationContainer ref={navigationRef}>
+        <NavigationContainer ref={navigationRef} theme={navigationTheme}>
           <StatusBar style="auto" />
           <RootNavigator />
         </NavigationContainer>
       </AuthProvider>
     </PersistQueryClientProvider>
+  );
+}
+
+function FullScreenLoader() {
+  const { colors: c } = useTheme();
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: c.background }}>
+      <ActivityIndicator size="large" color={c.primary} />
+    </View>
   );
 }
 
@@ -124,11 +144,7 @@ function RootNavigator() {
   useRealtimeInvalidation(socket);
 
   if (isLoading) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <FullScreenLoader />;
   }
 
   // La cloche des en-têtes et l'écran Notifications lisent le même état.
@@ -165,11 +181,7 @@ function MainTabs() {
   const settings = useClockInSettings();
 
   if (!settings) {
-    return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <FullScreenLoader />;
   }
 
   const mobileClockIn = settings.mobileClockInEnabled || settings.gpsClockInEnabled;

@@ -352,7 +352,7 @@ function DayCell({
         <span
           style={{
             ...styles.dayNumber,
-            ...(isToday ? { backgroundColor: colors.primary, color: colors.surface } : {}),
+            ...(isToday ? { backgroundColor: colors.primary, color: colors.onPrimary } : {}),
           }}
         >
           {dayNumber}
@@ -435,7 +435,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `7px ${spacing.md}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     fontSize: typography.sizes.sm,
     cursor: 'pointer',

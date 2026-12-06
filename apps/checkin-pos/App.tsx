@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import {
+  useFonts,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
 import { colors } from '@horaires/ui-tokens';
 import { DeviceAuthProvider, useDeviceAuth } from './src/services/DeviceAuthService';
 import { DevicePairingScreen } from './src/screens/DevicePairingScreen';
@@ -26,6 +33,16 @@ import { OfflineScreen } from './src/screens/OfflineScreen';
  *    d'état "connecté" qui persiste pour un employé en particulier)
  */
 export default function App() {
+  // Police de la charte (Manrope), chargée avant le premier écran.
+  const [fontsLoaded] = useFonts({ Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
+
   return (
     <DeviceAuthProvider>
       <StatusBar style="auto" hidden />

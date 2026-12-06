@@ -18,8 +18,8 @@ type Props = {
 };
 
 const VARIANT_STYLES: Record<Variant, { background: string; color: string; Icon: typeof Info }> = {
-  warning: { background: '#FEF3C7', color: colors.warning, Icon: AlertTriangle },
-  danger: { background: '#FEE2E2', color: colors.danger, Icon: Trash2 },
+  warning: { background: colors.warningTint, color: colors.warning, Icon: AlertTriangle },
+  danger: { background: colors.dangerTint, color: colors.danger, Icon: Trash2 },
   info: { background: colors.primaryTint, color: colors.primary, Icon: Info },
 };
 
@@ -72,7 +72,7 @@ const styles: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
+    backgroundColor: colors.overlay,
     backdropFilter: 'blur(6px)',
     WebkitBackdropFilter: 'blur(6px)',
     display: 'flex',
@@ -103,7 +103,7 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: spacing.md,
   },
   title: {
-    fontFamily: "'Inter', sans-serif",
+    fontFamily: typography.fontFamilyDisplay,
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,
@@ -125,7 +125,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `${spacing.sm}px ${spacing.lg}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

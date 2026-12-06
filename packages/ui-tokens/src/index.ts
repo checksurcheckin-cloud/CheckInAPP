@@ -1,81 +1,89 @@
-// Design tokens partagés entre checkin-mobile, checkin-pos et web-manager,
-// pour garder une cohérence visuelle malgré des stacks UI différentes
-// (React Native vs React web).
-
-// Palette bleue sobre — ton rassurant/professionnel adapté à un outil légal
-// de pointage, pas une identité "startup". `accent` est un unique accent
-// secondaire (teal) réservé à des touches de profondeur très ponctuelles
-// (ex: glow derrière le QR de pointage) — ne remplace jamais `primary`.
+// Design tokens partagés (web-manager, checkin-pos, platform-dashboard) aux
+// valeurs de la charte CheckIn — source : apps/checkin-mobile/docs/BRAND.md
+// (l'app mobile a son propre thème, src/theme.ts, avec mode sombre).
+//
+// Correspondance avec la charte, côté web et tablette :
+// - `background` = fond de page (charte `surface`, gris très clair) ;
+// - `surface` = cartes, panneaux, champs (charte `background`, blanc) + `border`
+//   — la variante « background + border » de la carte de la charte.
+// Les noms historiques (`primaryTint`, `accent`…) sont gardés pour ne rien
+// casser ; les ajouts à la charte sont signalés.
 export const colors = {
-  primary: '#2563EB',
-  primaryDark: '#1D4ED8',
-  primaryTint: '#EFF6FF',
-  accent: '#0D9488',
-  accentTint: '#F0FDFA',
-  success: '#16A34A',
-  successTint: '#F0FDF4',
-  warning: '#F59E0B',
-  warningTint: '#FFFBEB',
-  danger: '#DC2626',
-  background: '#F9FAFB',
+  primary: '#067647', // boutons, liens, état actif
+  primaryDark: '#05603A', // primary pressé / survolé
+  primaryTint: '#ECFDF3', // charte `primarySoft` : fond de sélection, badge
+  onPrimary: '#FFFFFF',
+  brand: '#079455', // logo, icônes décoratives — jamais pour du texte
+  // Ancien accent secondaire (teal) : ramené sur la marque, la charte n'a
+  // qu'une couleur.
+  accent: '#079455',
+  accentTint: '#ECFDF3',
+  // Statuts (toujours avec un texte ou une icône) : `x` = texte, `xTint` = fond.
+  success: '#067647',
+  successTint: '#ECFDF3',
+  warning: '#B54708',
+  warningTint: '#FFFAEB',
+  danger: '#B42318',
+  dangerTint: '#FEF3F2',
+  neutral: '#475467',
+  neutralTint: '#F2F4F7',
+  background: '#F4F5F7',
   surface: '#FFFFFF',
-  textPrimary: '#111827',
-  textSecondary: '#6B7280',
-  border: '#E5E7EB',
+  textPrimary: '#0B1220',
+  textSecondary: '#475467',
+  textMuted: '#667085', // charte `textTertiary`
+  border: '#E4E7EC',
+  // Ajouts à la charte (signalés) : bordure appuyée (survol d'une carte),
+  // fond de survol, voile derrière une modale.
+  borderStrong: '#D0D5DD',
+  hover: '#F2F4F7',
+  overlay: 'rgba(11, 18, 32, 0.45)',
 };
 
-// Palette pastel pour les cartes de shift de la grille planning (web-manager).
-// Une couleur est choisie par shift (hash déterministe sur son id, voir
-// `getShiftPalette` dans web-manager) — sert uniquement à distinguer
-// visuellement des shifts voisins, pas à encoder un statut ou un rôle. 8
-// teintes (élargi depuis 4) pour qu'une même cellule/jour avec plusieurs
-// cartes ait moins de collisions de couleur — même famille de ton (fond
-// très pâle + texte saturé mais sourd), aucune nouvelle teinte criarde.
+// Ajout à la charte (signalé) : teintes pour distinguer des cartes de shift
+// voisines (planning, marché) — jamais pour un statut. Mêmes valeurs que
+// `shiftPalette.light` de checkin-mobile. Toujours 8 entrées : les modèles de
+// shift enregistrés gardent un index de 0 à 7.
 export const shiftPalette = [
   { bg: '#FFF3E6', text: '#B45309' }, // orange
-  { bg: '#EAF2FF', text: '#2563EB' }, // bleu
+  { bg: '#EAF2FF', text: '#1D4ED8' }, // bleu
   { bg: '#FDF0F6', text: '#BE185D' }, // rose
-  { bg: '#F3EEFF', text: '#7C3AED' }, // violet
-  { bg: '#EAFBF0', text: '#15803D' }, // vert
-  { bg: '#FFFBE6', text: '#A16207' }, // ambre
+  { bg: '#F3EEFF', text: '#6D28D9' }, // violet
+  { bg: '#ECFDF3', text: '#067647' }, // vert
+  { bg: '#FFFAEB', text: '#A16207' }, // ambre
   { bg: '#E6FBFF', text: '#0E7490' }, // cyan
   { bg: '#EEF2FF', text: '#4338CA' }, // indigo
 ];
 
-// Format CSS (web uniquement) — dégradé de marque, utilisé avec parcimonie
-// (logo, CTA principal, accents) pour ne pas surcharger l'interface.
+// Pas de dégradé dans la charte : aplats. Noms gardés pour les composants
+// existants.
 export const gradients = {
-  brand: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
-  brandHover: 'linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%)',
+  brand: colors.primary,
+  brandHover: colors.primaryDark,
 };
 
-// Format CSS (web uniquement — React Native ignore ces propriétés).
+// Ombres « à éviter » (charte) : aucune sur les cartes. Seuls les éléments
+// flottants (menu déroulant, modale) en gardent une.
 export const shadows = {
-  sm: '0 1px 2px rgba(17, 24, 39, 0.06)',
-  md: '0 4px 12px rgba(17, 24, 39, 0.08)',
-  lg: '0 16px 32px rgba(17, 24, 39, 0.14)',
+  sm: 'none',
+  md: '0 4px 12px rgba(11, 18, 32, 0.08)',
+  lg: '0 8px 16px rgba(11, 18, 32, 0.16)',
 };
 
-// Équivalent React Native (checkin-mobile, checkin-pos) — shadowColor/Offset/
-// Opacity/Radius pour iOS, elevation pour Android, dans un seul objet
-// directement spreadable dans un style RN.
+// Équivalent React Native (checkin-pos) : pas d'ombre sauf `lg` (élément
+// flottant, bottom sheet).
+const noNativeShadow = {
+  shadowColor: '#0B1220',
+  shadowOffset: { width: 0, height: 0 },
+  shadowOpacity: 0,
+  shadowRadius: 0,
+  elevation: 0,
+};
 export const nativeShadow = {
-  sm: {
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.06,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  md: {
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 3,
-  },
+  sm: noNativeShadow,
+  md: noNativeShadow,
   lg: {
-    shadowColor: '#111827',
+    shadowColor: '#0B1220',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.16,
     shadowRadius: 16,
@@ -83,6 +91,8 @@ export const nativeShadow = {
   },
 };
 
+// Base 4 (charte : xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32). Les noms
+// historiques gardent leurs valeurs, toutes sur l'échelle de la charte.
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -91,26 +101,37 @@ export const spacing = {
   xl: 32,
 };
 
+// Charte : sm 8 (inputs, petits boutons) · md 12 (boutons, cartes) · lg 16
+// (modales, bottom sheets) · full (badges, avatars).
 export const radius = {
-  sm: 6,
-  md: 10,
+  sm: 8,
+  md: 12,
   lg: 16,
-  xl: 22,
+  xl: 16,
   full: 9999,
 };
 
+// Manrope partout. React Native : noms de @expo-google-fonts/manrope (à
+// charger avec useFonts) ; web : Google Fonts (index.html).
+export const fonts = {
+  medium: 'Manrope_500Medium',
+  semibold: 'Manrope_600SemiBold',
+  bold: 'Manrope_700Bold',
+  extrabold: 'Manrope_800ExtraBold',
+};
+
 export const typography = {
-  fontFamily: 'System', // React Native — nécessiterait expo-font pour du custom
-  // Web (web-manager) uniquement — chargées via Google Fonts dans index.html.
-  // Sora pour les titres (plus de caractère), Inter pour le texte courant.
-  fontFamilyDisplay: "'Sora', 'Segoe UI', system-ui, sans-serif",
-  fontFamilyBody: "'Inter', 'Segoe UI', system-ui, sans-serif",
+  fontFamily: fonts.medium,
+  fontFamilyDisplay: "'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif",
+  fontFamilyBody: "'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif",
+  // Échelle de la charte : caption 12, small 14, body 16, heading 18, title
+  // 24, display 32.
   sizes: {
     xs: 12,
     sm: 14,
     md: 16,
-    lg: 20,
-    xl: 28,
-    '2xl': 36,
+    lg: 18,
+    xl: 24,
+    '2xl': 32,
   },
 };

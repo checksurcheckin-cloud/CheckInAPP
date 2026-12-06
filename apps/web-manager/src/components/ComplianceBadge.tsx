@@ -45,7 +45,7 @@ export function ComplianceBadge({ violations, showCount = false }: Props) {
         style={{
           ...styles.badge,
           color,
-          backgroundColor: severity === 'error' ? '#FEE2E2' : '#FEF3C7',
+          backgroundColor: severity === 'error' ? colors.dangerTint : colors.warningTint,
         }}
         aria-label={`${unique.length} alerte${unique.length > 1 ? 's' : ''} de conformité : ${unique
           .map((v) => v.message)
@@ -110,7 +110,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: '10px 12px',
     borderRadius: radius.md,
     backgroundColor: colors.textPrimary,
-    color: colors.surface,
+    color: colors.onPrimary,
     boxShadow: shadows.md,
     fontSize: typography.sizes.sm,
     lineHeight: 1.45,

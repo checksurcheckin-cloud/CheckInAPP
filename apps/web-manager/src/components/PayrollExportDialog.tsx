@@ -220,13 +220,13 @@ export function PayrollExportDialog({
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  warning: { color: '#B45309', fontWeight: 600, fontSize: typography.sizes.sm, margin: 0 },
+  warning: { color: colors.warning, fontWeight: 600, fontSize: typography.sizes.sm, margin: 0 },
   issue: {
     fontSize: typography.sizes.sm,
     padding: `${spacing.sm}px ${spacing.md}px`,
     borderRadius: radius.md,
-    backgroundColor: '#FEF2F2',
-    border: '1px solid #FECACA',
+    backgroundColor: colors.dangerTint,
+    border: `1px solid ${colors.border}`,
     color: colors.textPrimary,
   },
   list: { margin: `${spacing.xs}px 0 0`, paddingLeft: spacing.lg },
@@ -243,7 +243,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderTop: `1px solid ${colors.border}`,
     fontSize: typography.sizes.sm,
   },
-  correction: { fontSize: 11, fontWeight: 700, color: '#B45309', backgroundColor: '#FEF3C7', borderRadius: radius.full, padding: '1px 8px' },
+  correction: { fontSize: 11, fontWeight: 700, color: colors.warning, backgroundColor: colors.warningTint, borderRadius: radius.full, padding: '1px 8px' },
   hash: { fontSize: typography.sizes.xs, color: colors.textSecondary },
   link: {
     display: 'flex',

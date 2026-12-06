@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
 import type { DeviceTimeEntryResult } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient, useDeviceAuth } from '../services/DeviceAuthService';
@@ -146,26 +146,26 @@ const styles = StyleSheet.create({
     marginRight: spacing.md,
     borderRadius: radius.lg,
     overflow: 'hidden',
-    backgroundColor: '#000',
+    backgroundColor: colors.textPrimary,
     justifyContent: 'center',
     alignItems: 'center',
     ...nativeShadow.md,
   },
   permissionPrompt: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
-  permissionText: { color: colors.surface, fontSize: typography.sizes.md, textAlign: 'center' },
+  permissionText: { color: colors.onPrimary, fontFamily: fonts.medium, fontSize: typography.sizes.md, textAlign: 'center' },
   permissionButton: {
     backgroundColor: colors.primary,
     borderRadius: radius.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  permissionButtonText: { color: colors.surface, fontWeight: '600' },
+  permissionButtonText: { color: colors.onPrimary, fontFamily: fonts.semibold },
   scanHintWrap: { position: 'absolute', bottom: spacing.lg, left: 0, right: 0, alignItems: 'center' },
   scanHint: {
-    color: colors.surface,
+    color: colors.onPrimary,
     fontSize: typography.sizes.sm,
-    fontWeight: '600',
-    backgroundColor: 'rgba(17, 24, 39, 0.55)',
+    fontFamily: fonts.semibold,
+    backgroundColor: colors.overlay,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs,
     borderRadius: radius.full,
@@ -179,10 +179,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  deviceLabel: { fontSize: typography.sizes.sm, fontWeight: '700', color: colors.textSecondary },
-  headline: { fontSize: typography.sizes['2xl'], fontWeight: '700', color: colors.textPrimary },
+  deviceLabel: { fontSize: typography.sizes.sm, fontFamily: fonts.bold, color: colors.textSecondary },
+  headline: { fontSize: typography.sizes['2xl'], fontFamily: fonts.bold, color: colors.textPrimary },
   helper: {
-    fontSize: typography.sizes.md,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
     color: colors.textSecondary,
     lineHeight: 22,
     marginBottom: spacing.lg,
@@ -198,7 +198,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     ...nativeShadow.sm,
   },
-  pinButtonText: { color: colors.textPrimary, fontWeight: '700', fontSize: typography.sizes.md },
+  pinButtonText: { color: colors.textPrimary, fontFamily: fonts.bold, fontSize: typography.sizes.md },
 
   overlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, padding: spacing.xl },
   fill: { flex: 1 },

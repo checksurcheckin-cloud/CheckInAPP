@@ -10,17 +10,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ChevronLeft, Plus } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
-import { colors } from '@horaires/ui-tokens';
 import type { Absence, AbsenceStatus, AbsenceType } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useManualRefresh, useMyAbsences, useRefreshOnFocus } from '../lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { withPressedFeedback } from '../lib/pressedStyle';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { BeachIcon } from '../components/BeachIcon';
 
 // Ce qu'un employé peut demander lui-même : la maladie et l'accident de
@@ -43,11 +42,12 @@ const TYPE_LABELS: Record<AbsenceType, string> = {
   other: 'Autre absence',
 };
 
-const STATUS: Record<AbsenceStatus, { label: string; color: string; tint: string }> = {
-  requested: { label: 'En attente', color: '#B45309', tint: '#FEF3C7' },
-  approved: { label: 'Acceptée', color: colors.success, tint: colors.successTint },
-  rejected: { label: 'Refusée', color: colors.danger, tint: '#FEE2E2' },
-  cancelled: { label: 'Annulée', color: colors.textSecondary, tint: colors.background },
+// Statut = couleur + texte (BRAND.md, tableau Statuts), résolu au rendu.
+const STATUS: Record<AbsenceStatus, { label: string; tone: (c: Theme['colors']) => { fg: string; bg: string } }> = {
+  requested: { label: 'En attente', tone: (c) => c.warning },
+  approved: { label: 'Acceptée', tone: (c) => c.success },
+  rejected: { label: 'Refusée', tone: (c) => c.danger },
+  cancelled: { label: 'Annulée', tone: (c) => c.neutral },
 };
 
 const REFRESHED_KEYS = [queryKeys.myAbsences];
@@ -74,6 +74,8 @@ function period(a: Absence) {
 // « Mes congés » : demander un congé (validé ensuite par le manager sur
 // web-manager), suivre ses demandes et annuler celles encore en attente.
 export function AbsencesScreen() {
+  const { colors: c, scheme } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -149,12 +151,13 @@ export function AbsencesScreen() {
 
   const renderAbsence = (a: Absence) => {
     const status = STATUS[a.status];
+    const tone = status.tone(c);
     return (
       <View key={a.id} style={styles.card}>
         <View style={styles.cardTop}>
           <Text style={styles.cardType}>{TYPE_LABELS[a.type]}</Text>
-          <View style={[styles.statusPill, { backgroundColor: status.tint }]}>
-            <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
+          <View style={[styles.statusPill, { backgroundColor: tone.bg }]}>
+            <Text style={[styles.statusText, { color: tone.fg }]}>{status.label}</Text>
           </View>
         </View>
         <Text style={styles.cardPeriod}>{period(a)}</Text>
@@ -178,7 +181,7 @@ export function AbsencesScreen() {
           accessibilityLabel="Retour"
           hitSlop={6}
         >
-          <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
+          <ChevronLeft size={22} strokeWidth={2} color={c.text} />
         </Pressable>
         <Text style={styles.screenTitle}>Mes congés</Text>
       </View>
@@ -186,18 +189,18 @@ export function AbsencesScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
       >
         {!formOpen ? (
-          <Pressable onPress={() => setFormOpen(true)} style={withPressedFeedback(styles.hero)}>
+          <Pressable onPress={() => setFormOpen(true)} style={withPressedFeedback(styles.hero)} accessibilityRole="button">
             <View style={styles.heroIcon}>
-              <BeachIcon size={22} color={colors.surface} />
+              <BeachIcon size={22} color={c.onPrimary} />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={styles.heroText}>
               <Text style={styles.heroTitle}>Demander un congé</Text>
               <Text style={styles.heroSubtitle}>Votre manager l'accepte ou la refuse</Text>
             </View>
-            <Ionicons name="add" size={22} color={colors.surface} />
+            <Plus size={22} strokeWidth={2} color={c.onPrimary} />
           </Pressable>
         ) : (
           <View style={styles.form}>
@@ -226,7 +229,7 @@ export function AbsencesScreen() {
             <TextInput
               style={styles.noteInput}
               placeholder="Note pour votre manager (optionnel)"
-              placeholderTextColor={colors.textSecondary}
+              placeholderTextColor={c.textTertiary}
               value={note}
               maxLength={500}
               onChangeText={setNote}
@@ -241,7 +244,7 @@ export function AbsencesScreen() {
               <Pressable
                 onPress={() => void submit()}
                 disabled={isSending}
-                style={withPressedFeedback(styles.primaryButton)}
+                style={withPressedFeedback([styles.primaryButton, isSending && styles.disabled])}
               >
                 <Text style={styles.primaryText}>{isSending ? 'Envoi…' : 'Envoyer la demande'}</Text>
               </Pressable>
@@ -250,7 +253,7 @@ export function AbsencesScreen() {
         )}
 
         {absencesQuery.isPending ? (
-          <ActivityIndicator style={{ marginTop: 32 }} color={colors.primary} />
+          <ActivityIndicator style={styles.loader} color={c.primary} />
         ) : (
           <>
             <Text style={styles.sectionTitle}>En cours et à venir</Text>
@@ -272,6 +275,7 @@ export function AbsencesScreen() {
       <DateTimePickerModal
         isVisible={picker !== null}
         mode="date"
+        isDarkModeEnabled={scheme === 'dark'}
         locale="fr-FR"
         minimumDate={fromKey(picker === 'end' ? startDate : today)}
         date={fromKey(picker === 'end' ? endDate : startDate)}
@@ -282,107 +286,119 @@ export function AbsencesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: 28, paddingHorizontal: 20 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  screenTitle: { flex: 1, fontFamily: fonts.display, fontSize: 24, color: colors.textPrimary, letterSpacing: -0.2 },
-  content: { paddingBottom: 48, paddingTop: 18, gap: 10 },
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-  },
-  heroIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroTitle: { fontFamily: fonts.display, fontSize: 17, color: colors.surface },
-  heroSubtitle: { fontSize: 12.5, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
-  form: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 16,
-    gap: 12,
-  },
-  formTitle: { fontFamily: fonts.display, fontSize: 17, color: colors.textPrimary },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipActive: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  chipText: { fontFamily: fonts.bodySemiBold, fontSize: 13, color: colors.textPrimary },
-  chipTextActive: { color: colors.surface },
-  dates: { flexDirection: 'row', gap: 10 },
-  dateField: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 12,
-  },
-  dateLabel: { fontSize: 12, color: colors.textSecondary },
-  dateValue: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.textPrimary, marginTop: 2 },
-  noteInput: {
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 12,
-    fontSize: 14,
-    color: colors.textPrimary,
-  },
-  hint: { fontSize: 12, color: colors.textSecondary },
-  formActions: { flexDirection: 'row', gap: 10 },
-  secondaryButton: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  secondaryText: { fontFamily: fonts.bodySemiBold, color: colors.textPrimary },
-  primaryButton: { flex: 2, paddingVertical: 12, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center' },
-  primaryText: { fontFamily: fonts.bodySemiBold, color: colors.surface },
-  sectionTitle: { fontFamily: fonts.displaySemiBold, fontSize: 15, color: colors.textPrimary, marginTop: 14 },
-  empty: { fontSize: 13.5, color: colors.textSecondary },
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 14,
-    gap: 4,
-  },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  cardType: { fontFamily: fonts.bodyBold, fontSize: 15, color: colors.textPrimary },
-  statusPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  statusText: { fontFamily: fonts.bodyBold, fontSize: 12 },
-  cardPeriod: { fontSize: 13.5, color: colors.textSecondary },
-  cardNote: { fontSize: 13, color: colors.textSecondary, fontStyle: 'italic' },
-  cancelButton: { alignSelf: 'flex-start', marginTop: 6 },
-  cancelText: { fontFamily: fonts.bodySemiBold, fontSize: 13, color: colors.danger },
-});
+const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opacity, badge }: Theme) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background, paddingTop: spacing.xxl, paddingHorizontal: spacing.lg },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    backButton: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.full,
+      backgroundColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    screenTitle: { flex: 1, ...typography.title, color: c.text },
+    content: { paddingBottom: spacing.xxxl, paddingTop: spacing.lg, gap: spacing.md },
+    hero: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.lg,
+      padding: spacing.lg,
+      borderRadius: radius.md,
+      backgroundColor: c.primary,
+    },
+    heroIcon: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.md,
+      backgroundColor: c.onPrimarySubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroText: { flex: 1 },
+    heroTitle: { ...typography.heading, color: c.onPrimary },
+    heroSubtitle: { ...typography.caption, fontFamily: fonts.medium, color: c.onPrimaryMuted, marginTop: spacing.xs },
+    form: {
+      backgroundColor: c.surface,
+      borderRadius: radius.md,
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    formTitle: { ...typography.heading, color: c.text },
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+    chip: {
+      minHeight: sizes.touchMin,
+      justifyContent: 'center',
+      paddingHorizontal: spacing.lg,
+      borderRadius: radius.full,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.background,
+    },
+    chipActive: { backgroundColor: c.primary, borderColor: c.primary },
+    chipText: { ...typography.small, fontFamily: fonts.semibold, color: c.text },
+    chipTextActive: { color: c.onPrimary },
+    dates: { flexDirection: 'row', gap: spacing.md },
+    dateField: {
+      flex: 1,
+      minHeight: sizes.input,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radius.md,
+      backgroundColor: c.background,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+    },
+    dateLabel: { ...typography.caption, fontFamily: fonts.medium, color: c.textSecondary },
+    dateValue: { ...typography.small, fontFamily: fonts.semibold, color: c.text, marginTop: spacing.xs },
+    noteInput: {
+      minHeight: sizes.input,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radius.md,
+      backgroundColor: c.background,
+      paddingHorizontal: spacing.md,
+      ...typography.body,
+      color: c.text,
+    },
+    hint: { ...typography.caption, fontFamily: fonts.medium, color: c.textSecondary },
+    formActions: { flexDirection: 'row', gap: spacing.md },
+    secondaryButton: {
+      flex: 1,
+      minHeight: sizes.button,
+      justifyContent: 'center',
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+    },
+    secondaryText: { ...typography.bodyStrong, color: c.text },
+    primaryButton: {
+      flex: 2,
+      minHeight: sizes.button,
+      justifyContent: 'center',
+      borderRadius: radius.md,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+    },
+    primaryText: { ...typography.bodyStrong, color: c.onPrimary },
+    disabled: { opacity: opacity.disabled },
+    loader: { marginTop: spacing.xxl },
+    sectionTitle: { ...typography.bodyStrong, fontFamily: fonts.bold, color: c.text, marginTop: spacing.lg },
+    empty: { ...typography.small, color: c.textSecondary },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: radius.md,
+      padding: spacing.lg,
+      gap: spacing.xs,
+    },
+    cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+    cardType: { ...typography.bodyStrong, fontFamily: fonts.bold, color: c.text },
+    statusPill: { borderRadius: radius.full, ...badge },
+    statusText: { ...typography.caption },
+    cardPeriod: { ...typography.small, color: c.textSecondary },
+    cardNote: { ...typography.small, color: c.textSecondary, fontStyle: 'italic' },
+    cancelButton: { alignSelf: 'flex-start', minHeight: sizes.touchMin, justifyContent: 'center', marginTop: spacing.xs },
+    cancelText: { ...typography.small, fontFamily: fonts.semibold, color: c.danger.fg },
+  });

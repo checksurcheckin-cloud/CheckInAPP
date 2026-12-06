@@ -93,7 +93,7 @@ const styles: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
+    backgroundColor: colors.overlay,
     backdropFilter: 'blur(6px)',
     WebkitBackdropFilter: 'blur(6px)',
     display: 'flex',
@@ -117,7 +117,7 @@ const styles: Record<string, React.CSSProperties> = {
     animation: 'scale-in 0.15s ease',
   },
   title: {
-    fontFamily: "'Inter', sans-serif",
+    fontFamily: typography.fontFamilyDisplay,
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,
@@ -159,7 +159,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.md,
     border: 'none',
     backgroundColor: colors.primary,
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

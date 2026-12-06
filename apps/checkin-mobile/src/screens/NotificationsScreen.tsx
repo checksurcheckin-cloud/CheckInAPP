@@ -1,55 +1,62 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  ArrowRight,
+  Bell,
+  Calendar,
+  CalendarDays,
+  CheckCheck,
+  ChevronLeft,
+  CircleCheck,
+  CircleX,
+  Clock,
+  Store,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNotification, NotificationType } from '@horaires/shared-types';
-import { colors } from '@horaires/ui-tokens';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { useNotifications } from '../services/Notifications';
 import { withPressedFeedback } from '../lib/pressedStyle';
 import { openNotificationTarget } from '../lib/notificationTargets';
 import { BeachIcon } from '../components/BeachIcon';
 
-// Une couleur par type, reprise des codes de l'app : bleu = planning, vert =
-// réussite, turquoise = marché (pastille « Libre » du marché).
+// Une couleur par type (couleurs de statut de la charte, toujours avec le
+// libellé) : vert = planning ou réussite, neutre = marché, rouge = refus.
 const TYPE_STYLES: Record<
   NotificationType,
-  // 'beach' : parasol maison (BeachIcon), absent d'Ionicons.
-  { label: string; icon: keyof typeof Ionicons.glyphMap | 'beach'; color: string; tint: string; cta: string }
+  // 'beach' : parasol maison (BeachIcon), absent de Lucide.
+  { label: string; icon: LucideIcon | 'beach'; tone: (c: Theme['colors']) => { fg: string; bg: string }; cta: string }
 > = {
   shift_assigned: {
     label: 'Planning',
-    icon: 'calendar',
-    color: colors.primary,
-    tint: colors.primaryTint,
+    icon: Calendar,
+    tone: (c) => ({ fg: c.primary, bg: c.primarySoft }),
     cta: 'Voir mon planning',
   },
   application_accepted: {
     label: 'Candidature',
-    icon: 'checkmark-circle',
-    color: colors.success,
-    tint: colors.successTint,
+    icon: CircleCheck,
+    tone: (c) => c.success,
     cta: 'Voir mon planning',
   },
   shift_available: {
     label: 'Marché',
-    icon: 'flash',
-    color: colors.accent,
-    tint: colors.accentTint,
+    icon: Zap,
+    tone: (c) => c.neutral,
     cta: 'Voir le marché',
   },
   absence_approved: {
     label: 'Congé',
     icon: 'beach',
-    color: colors.success,
-    tint: colors.successTint,
+    tone: (c) => c.success,
     cta: 'Voir mes congés',
   },
   absence_rejected: {
     label: 'Congé',
-    icon: 'close-circle',
-    color: colors.danger,
-    tint: '#FEE2E2',
+    icon: CircleX,
+    tone: (c) => c.danger,
     cta: 'Voir mes congés',
   },
 };
@@ -109,6 +116,8 @@ function shiftDetails(body: string): { day: string; time: string; site: string }
 }
 
 export function NotificationsScreen() {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<any>();
   const { items, unreadCount, isLoading, refresh, markRead, markAllRead } = useNotifications();
   const [filter, setFilter] = useState<Filter>('all');
@@ -137,6 +146,8 @@ export function NotificationsScreen() {
   const renderItem = ({ item }: { item: AppNotification }) => {
     const unread = !item.readAt;
     const type = TYPE_STYLES[item.type];
+    const tone = type.tone(c);
+    const iconColor = unread ? c.onPrimary : tone.fg;
     const details = shiftDetails(item.body);
     return (
       <Pressable
@@ -145,22 +156,21 @@ export function NotificationsScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${unread ? 'Non lue. ' : ''}${item.title}. ${item.body}`}
       >
-        {unread ? <View style={[styles.accentBar, { backgroundColor: type.color }]} /> : null}
-        <View style={styles.cardTop}>
-          <View style={[styles.typeIcon, { backgroundColor: unread ? type.color : type.tint }]}>
+                <View style={styles.cardTop}>
+          <View style={[styles.typeIcon, { backgroundColor: unread ? tone.fg : tone.bg }]}>
             {type.icon === 'beach' ? (
-              <BeachIcon size={18} color={unread ? colors.surface : type.color} />
+              <BeachIcon size={20} color={iconColor} />
             ) : (
-              <Ionicons name={type.icon} size={18} color={unread ? colors.surface : type.color} />
+              <type.icon size={20} strokeWidth={2} color={iconColor} />
             )}
           </View>
           <View style={styles.cardHeading}>
             <View style={styles.cardMetaRow}>
-              <View style={[styles.typePill, { backgroundColor: type.tint }]}>
-                <Text style={[styles.typePillText, { color: type.color }]}>{type.label}</Text>
+              <View style={[styles.typePill, { backgroundColor: tone.bg }]}>
+                <Text style={[styles.typePillText, { color: tone.fg }]}>{type.label}</Text>
               </View>
               <Text style={styles.time}>{timeLabel(item.createdAt)}</Text>
-              {unread ? <View style={[styles.unreadDot, { backgroundColor: type.color }]} /> : null}
+              {unread ? <View style={styles.unreadDot} accessibilityLabel="Non lue" /> : null}
             </View>
             <Text style={[styles.title, !unread && styles.titleRead]} numberOfLines={2}>
               {item.title}
@@ -171,15 +181,15 @@ export function NotificationsScreen() {
         {details ? (
           <View style={styles.chips}>
             <View style={styles.chip}>
-              <Ionicons name="calendar-outline" size={12} color={colors.textSecondary} />
+              <CalendarDays size={14} strokeWidth={2} color={c.textSecondary} />
               <Text style={styles.chipText}>{details.day}</Text>
             </View>
             <View style={styles.chip}>
-              <Ionicons name="time-outline" size={12} color={colors.textSecondary} />
-              <Text style={styles.chipText}>{details.time}</Text>
+              <Clock size={14} strokeWidth={2} color={c.textSecondary} />
+              <Text style={[styles.chipText, styles.tabular]}>{details.time}</Text>
             </View>
             <View style={[styles.chip, styles.chipSite]}>
-              <Ionicons name="storefront-outline" size={12} color={colors.textSecondary} />
+              <Store size={14} strokeWidth={2} color={c.textSecondary} />
               <Text style={styles.chipText} numberOfLines={1}>
                 {details.site}
               </Text>
@@ -190,8 +200,8 @@ export function NotificationsScreen() {
         )}
 
         <View style={styles.ctaRow}>
-          <Text style={[styles.ctaText, { color: type.color }]}>{type.cta}</Text>
-          <Ionicons name="arrow-forward" size={14} color={type.color} />
+          <Text style={styles.ctaText}>{type.cta}</Text>
+          <ArrowRight size={16} strokeWidth={2} color={c.primary} />
         </View>
       </Pressable>
     );
@@ -201,7 +211,11 @@ export function NotificationsScreen() {
     <View>
       <View style={styles.hero}>
         <View style={styles.heroIcon}>
-          <Ionicons name={unreadCount > 0 ? 'notifications' : 'checkmark-done'} size={20} color={colors.surface} />
+          {unreadCount > 0 ? (
+            <Bell size={20} strokeWidth={2} color={c.onPrimary} />
+          ) : (
+            <CheckCheck size={20} strokeWidth={2} color={c.onPrimary} />
+          )}
         </View>
         <View style={styles.heroText}>
           <Text style={styles.heroTitle}>
@@ -221,16 +235,16 @@ export function NotificationsScreen() {
             accessibilityLabel="Tout marquer comme lu"
             hitSlop={6}
           >
-            <Ionicons name="checkmark-done" size={18} color={colors.primary} />
+            <CheckCheck size={20} strokeWidth={2} color={c.primary} />
           </Pressable>
         ) : null}
       </View>
 
       <View style={styles.segmented}>
-        <Pressable style={[styles.seg, filter === 'all' && styles.segActive]} onPress={() => setFilter('all')}>
+        <Pressable style={[styles.seg, filter === 'all' && styles.segActive]} onPress={() => setFilter('all')} accessibilityRole="tab" accessibilityState={{ selected: filter === 'all' }}>
           <Text style={[styles.segText, filter === 'all' && styles.segTextActive]}>Toutes</Text>
         </Pressable>
-        <Pressable style={[styles.seg, filter === 'unread' && styles.segActive]} onPress={() => setFilter('unread')}>
+        <Pressable style={[styles.seg, filter === 'unread' && styles.segActive]} onPress={() => setFilter('unread')} accessibilityRole="tab" accessibilityState={{ selected: filter === 'unread' }}>
           <Text style={[styles.segText, filter === 'unread' && styles.segTextActive]}>
             Non lues{unreadCount > 0 ? ` · ${unreadCount}` : ''}
           </Text>
@@ -243,7 +257,11 @@ export function NotificationsScreen() {
     <View style={styles.emptyState}>
       <View style={styles.emptyHalo}>
         <View style={styles.emptyIcon}>
-          <Ionicons name={filter === 'unread' ? 'checkmark-done' : 'notifications-outline'} size={30} color={colors.primary} />
+          {filter === 'unread' ? (
+            <CheckCheck size={32} strokeWidth={2} color={c.primary} />
+          ) : (
+            <Bell size={32} strokeWidth={2} color={c.primary} />
+          )}
         </View>
       </View>
       <Text style={styles.emptyTitle}>{filter === 'unread' ? 'Tout est lu' : 'Tout est calme'}</Text>
@@ -265,13 +283,13 @@ export function NotificationsScreen() {
           accessibilityLabel="Retour"
           hitSlop={6}
         >
-          <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
+          <ChevronLeft size={22} strokeWidth={2} color={c.text} />
         </Pressable>
         <Text style={styles.screenTitle}>Notifications</Text>
       </View>
 
       {isLoading && items.length === 0 ? (
-        <ActivityIndicator style={styles.loader} color={colors.primary} />
+        <ActivityIndicator style={styles.loader} color={c.primary} />
       ) : (
         <SectionList
           sections={sections}
@@ -282,7 +300,7 @@ export function NotificationsScreen() {
           ListEmptyComponent={empty}
           stickySectionHeadersEnabled={false}
           contentContainerStyle={styles.listContent}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} />}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={onRefresh} tintColor={c.primary} colors={[c.primary]} />}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -290,159 +308,143 @@ export function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: 28, paddingHorizontal: 20 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
-  },
-  screenTitle: { flex: 1, fontFamily: fonts.display, fontSize: 24, color: colors.textPrimary, letterSpacing: -0.2 },
-  loader: { marginTop: 48 },
-  listContent: { paddingBottom: 48 },
+const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, badge }: Theme) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background, paddingTop: spacing.xxl, paddingHorizontal: spacing.lg },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+    backButton: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.full,
+      backgroundColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    screenTitle: { flex: 1, ...typography.title, color: c.text },
+    loader: { marginTop: spacing.xxxl },
+    listContent: { paddingBottom: spacing.xxxl },
 
-  // Même bloc d'accueil que le marché : bleu, halo de couleur.
-  hero: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginTop: 18,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
-    elevation: 6,
-  },
-  heroIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  heroText: { flex: 1 },
-  heroTitle: { fontFamily: fonts.display, fontSize: 17, color: colors.surface },
-  heroSubtitle: { fontSize: 12.5, color: 'rgba(255,255,255,0.85)', marginTop: 2 },
-  heroButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+    hero: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.lg,
+      marginTop: spacing.lg,
+      padding: spacing.lg,
+      borderRadius: radius.md,
+      backgroundColor: c.primary,
+    },
+    heroIcon: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.md,
+      backgroundColor: c.onPrimarySubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    heroText: { flex: 1 },
+    heroTitle: { ...typography.heading, color: c.onPrimary },
+    heroSubtitle: { ...typography.caption, fontFamily: fonts.medium, color: c.onPrimaryMuted, marginTop: spacing.xs },
+    heroButton: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.md,
+      backgroundColor: c.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
 
-  // Même sélecteur que le marché (actif en noir).
-  segmented: {
-    flexDirection: 'row',
-    marginTop: 16,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 14,
-    padding: 4,
-  },
-  seg: { flex: 1, alignItems: 'center', paddingVertical: 9, borderRadius: 10 },
-  segActive: { backgroundColor: colors.textPrimary },
-  segText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
-  segTextActive: { color: colors.surface },
+    segmented: {
+      flexDirection: 'row',
+      marginTop: spacing.lg,
+      backgroundColor: c.surface,
+      borderRadius: radius.md,
+      padding: spacing.xs,
+    },
+    seg: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: sizes.touchMin - spacing.sm, borderRadius: radius.sm },
+    segActive: { backgroundColor: c.background, borderWidth: 1, borderColor: c.border },
+    segText: { ...typography.small, fontFamily: fonts.semibold, color: c.textSecondary },
+    segTextActive: { color: c.text },
 
-  sectionTitle: {
-    fontFamily: fonts.bodyBold,
-    fontSize: 11.5,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: colors.textSecondary,
-    marginTop: 24,
-    marginBottom: 10,
-    marginLeft: 4,
-  },
+    sectionTitle: {
+      ...typography.caption,
+      textTransform: 'uppercase',
+      color: c.textSecondary,
+      marginTop: spacing.xl,
+      marginBottom: spacing.md,
+    },
 
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#D9DEE7',
-    padding: 14,
-    marginBottom: 12,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    elevation: 3,
-  },
-  cardRead: { borderColor: colors.border, shadowOpacity: 0, elevation: 0 },
-  // Arrondie elle-même plutôt que découpée par la carte : un overflow
-  // 'hidden' sur la carte couperait son ombre sur iOS.
-  accentBar: {
-    position: 'absolute',
-    left: -1.5,
-    top: -1.5,
-    bottom: -1.5,
-    width: 5,
-    borderTopLeftRadius: 20,
-    borderBottomLeftRadius: 20,
-  },
-  cardTop: { flexDirection: 'row', gap: 12 },
-  typeIcon: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  cardHeading: { flex: 1, gap: 4 },
-  cardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  typePill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  typePillText: { fontSize: 11, fontWeight: '700' },
-  time: { flex: 1, fontSize: 12, color: colors.textSecondary },
-  unreadDot: { width: 8, height: 8, borderRadius: 4 },
-  title: { fontFamily: fonts.display, fontSize: 16, color: colors.textPrimary, letterSpacing: -0.1 },
-  titleRead: { fontFamily: fonts.displaySemiBold, color: colors.textSecondary },
-  body: { fontSize: 13.5, color: colors.textSecondary, lineHeight: 19, marginTop: 10, marginLeft: 52 },
+    card: {
+      backgroundColor: c.surface,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: c.border,
+      padding: spacing.lg,
+      marginBottom: spacing.md,
+    },
+    cardRead: { backgroundColor: c.background },
+    cardTop: { flexDirection: 'row', gap: spacing.md },
+    typeIcon: {
+      width: sizes.touchMin,
+      height: sizes.touchMin,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    cardHeading: { flex: 1, gap: spacing.xs },
+    cardMetaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    typePill: { ...badge, borderRadius: radius.full },
+    typePillText: { ...typography.caption },
+    time: { flex: 1, ...typography.caption, fontFamily: fonts.medium, color: c.textSecondary },
+    unreadDot: { width: spacing.sm, height: spacing.sm, borderRadius: radius.full, backgroundColor: c.primary },
+    title: { ...typography.bodyStrong, fontFamily: fonts.bold, color: c.text },
+    titleRead: { fontFamily: fonts.semibold, color: c.textSecondary },
+    body: { ...typography.small, color: c.textSecondary, marginTop: spacing.md, marginLeft: sizes.touchMin + spacing.md },
 
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12, marginLeft: 52 },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    backgroundColor: colors.background,
-  },
-  chipSite: { flexShrink: 1 },
-  chipText: { fontSize: 11.5, fontWeight: '600', color: colors.textSecondary, flexShrink: 1 },
+    chips: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginTop: spacing.md,
+      marginLeft: sizes.touchMin + spacing.md,
+    },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      ...badge,
+      borderRadius: radius.full,
+      backgroundColor: c.neutral.bg,
+    },
+    chipSite: { flexShrink: 1 },
+    chipText: { ...typography.caption, color: c.textSecondary, flexShrink: 1 },
+    tabular: { fontVariant: ['tabular-nums'] },
 
-  ctaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 12, marginLeft: 52 },
-  ctaText: { fontSize: 13, fontWeight: '700' },
+    ctaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.md,
+      marginLeft: sizes.touchMin + spacing.md,
+    },
+    ctaText: { ...typography.small, fontFamily: fonts.bold, color: c.primary },
 
-  emptyState: { alignItems: 'center', paddingTop: 56, paddingHorizontal: 24 },
-  emptyHalo: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    backgroundColor: colors.primaryTint,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyIcon: {
-    width: 68,
-    height: 68,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  emptyTitle: { fontFamily: fonts.display, fontSize: 18, color: colors.textPrimary, marginTop: 18 },
-  emptyText: { fontSize: 13.5, color: colors.textSecondary, textAlign: 'center', marginTop: 6, lineHeight: 19 },
-});
+    emptyState: { alignItems: 'center', paddingTop: spacing.xxxl, paddingHorizontal: spacing.xl },
+    emptyHalo: {
+      width: 104,
+      height: 104,
+      borderRadius: radius.full,
+      backgroundColor: c.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyIcon: {
+      width: 68,
+      height: 68,
+      borderRadius: radius.lg,
+      backgroundColor: c.background,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyTitle: { ...typography.heading, color: c.text, marginTop: spacing.lg },
+    emptyText: { ...typography.small, color: c.textSecondary, textAlign: 'center', marginTop: spacing.sm },
+  });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
@@ -80,5 +80,5 @@ const styles = StyleSheet.create({
     ...nativeShadow.sm,
   },
   keyEmpty: { backgroundColor: 'transparent', borderWidth: 0, elevation: 0, shadowOpacity: 0 },
-  keyText: { fontSize: typography.sizes.xl, color: colors.textPrimary, fontWeight: '600' },
+  keyText: { fontSize: typography.sizes.xl, color: colors.textPrimary, fontFamily: fonts.semibold },
 });

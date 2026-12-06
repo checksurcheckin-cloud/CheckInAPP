@@ -5,13 +5,30 @@
     "owner": "checksurcheckins-team",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/brand/icon.png",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/brand/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF",
+      "dark": {
+        "image": "./assets/brand/splash-icon.png",
+        "backgroundColor": "#0B1220"
+      }
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.horaires.checkin"
     },
     "android": {
-      "package": "com.horaires.checkin"
+      "package": "com.horaires.checkin",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
+    },
+    "web": {
+      "favicon": "./assets/brand/favicon.png"
     },
     "plugins": [
       "expo-secure-store",
@@ -21,7 +38,7 @@
       [
         "expo-notifications",
         {
-          "color": "#2563EB"
+          "color": "#067647"
         }
       ]
     ],

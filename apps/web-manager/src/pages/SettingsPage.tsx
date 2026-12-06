@@ -393,7 +393,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `${spacing.sm}px ${spacing.lg}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     fontSize: typography.sizes.sm,
     cursor: 'pointer',

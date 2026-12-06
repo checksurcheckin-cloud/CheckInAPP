@@ -259,7 +259,7 @@ export function PrestationsPage() {
       <div style={styles.summary}>
         <span style={styles.chip}>{drafts.length} en brouillon</span>
         <span style={{ ...styles.chip, color: colors.success, backgroundColor: colors.successTint }}>{validated.length} validées</span>
-        <span style={{ ...styles.chip, ...(openAnomalies.length > 0 ? { color: '#B45309', backgroundColor: '#FEF3C7' } : {}) }}>
+        <span style={{ ...styles.chip, ...(openAnomalies.length > 0 ? { color: colors.warning, backgroundColor: colors.warningTint } : {}) }}>
           {openAnomalies.length} anomalie{openAnomalies.length > 1 ? 's' : ''} à vérifier
         </span>
         <label style={styles.toggle}>
@@ -321,7 +321,7 @@ export function PrestationsPage() {
       {openAnomalies.length > 0 ? (
         <section style={styles.anomalies}>
           <h2 style={styles.sectionTitle}>
-            <AlertTriangle size={17} color="#B45309" /> À vérifier
+            <AlertTriangle size={17} color={colors.warning} /> À vérifier
           </h2>
           {openAnomalies.map((a) => renderAnomaly(a))}
         </section>
@@ -538,9 +538,9 @@ export function PrestationsPage() {
 
 const PERIOD_STATUS: Record<string, { label: string; bg: string; fg: string }> = {
   open: { label: 'Ouverte', bg: colors.primaryTint, fg: colors.primary },
-  in_review: { label: 'En revue', bg: '#FEF3C7', fg: '#B45309' },
+  in_review: { label: 'En revue', bg: colors.warningTint, fg: colors.warning },
   closed: { label: 'Clôturée', bg: colors.successTint, fg: colors.success },
-  reopened: { label: 'Rouverte', bg: '#FEE2E2', fg: colors.danger },
+  reopened: { label: 'Rouverte', bg: colors.dangerTint, fg: colors.danger },
 };
 
 // État du mois d'UN magasin et ce qui empêche de le clôturer (décision
@@ -639,7 +639,7 @@ function PeriodBanner({
       {items.length > 0 ? (
         <div style={styles.checklist}>
           {items.map((i) => (
-            <span key={i.label} style={{ ...styles.checkItem, color: i.ok ? colors.success : '#B45309' }}>
+            <span key={i.label} style={{ ...styles.checkItem, color: i.ok ? colors.success : colors.warning }}>
               {i.ok ? '✓' : '•'} {i.label}
             </span>
           ))}
@@ -1029,8 +1029,8 @@ const styles: Record<string, React.CSSProperties> = {
   error: { color: colors.danger, fontSize: typography.sizes.sm },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
   anomalies: {
-    border: `1px solid #FCD34D`,
-    backgroundColor: '#FFFBEB',
+    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.warningTint,
     borderRadius: radius.lg,
     padding: spacing.md,
     marginBottom: spacing.lg,
@@ -1050,10 +1050,10 @@ const styles: Record<string, React.CSSProperties> = {
     gap: spacing.sm,
     flexWrap: 'wrap',
     padding: `${spacing.xs}px 0`,
-    borderTop: '1px solid #FDE68A',
+    borderTop: `1px solid ${colors.border}`,
     fontSize: typography.sizes.sm,
   },
-  anomalyKind: { fontWeight: 700, color: '#B45309', minWidth: 150 },
+  anomalyKind: { fontWeight: 700, color: colors.warning, minWidth: 150 },
   anomalyWho: { fontWeight: 600, color: colors.textPrimary, textTransform: 'capitalize' },
   anomalyDetail: { color: colors.textSecondary, flex: 1, minWidth: 200 },
   employee: {
@@ -1083,8 +1083,8 @@ const styles: Record<string, React.CSSProperties> = {
     marginLeft: spacing.sm,
     fontSize: 11,
     fontWeight: 700,
-    color: '#B45309',
-    backgroundColor: '#FEF3C7',
+    color: colors.warning,
+    backgroundColor: colors.warningTint,
     borderRadius: radius.full,
     padding: '1px 7px',
   },
@@ -1114,7 +1114,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `${spacing.sm}px ${spacing.md}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },
@@ -1138,7 +1138,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.md,
     border: 'none',
     backgroundColor: colors.success,
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

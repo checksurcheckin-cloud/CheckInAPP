@@ -4,6 +4,7 @@ import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { ABSENCE_LABELS, ABSENCE_TYPES } from '../lib/absences';
 import { dialogStyles as s } from './ContractDialog';
+import { colors } from '@horaires/ui-tokens';
 
 type Choice = 'worked' | 'absent' | 'unjustified';
 
@@ -165,5 +166,5 @@ export function RegularizeDialog({
 
 const styles: Record<string, React.CSSProperties> = {
   option: { display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 14, cursor: 'pointer' },
-  optionHint: { display: 'block', fontSize: 12, color: '#6B7280' },
+  optionHint: { display: 'block', fontSize: 12, color: colors.textSecondary },
 };

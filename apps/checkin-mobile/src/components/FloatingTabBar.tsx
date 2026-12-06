@@ -1,16 +1,16 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ArrowLeftRight, Calendar, Circle, CircleCheck, MapPin, QrCode, User, type LucideIcon } from 'lucide-react-native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { colors, spacing, radius, nativeShadow } from '@horaires/ui-tokens';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { useClockInSettings } from '../services/ClockInSettings';
 
-const TAB_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  ClockIn: 'qr-code-outline',
-  Planning: 'calendar-outline',
-  ShiftMarketplace: 'swap-horizontal-outline',
-  Availabilities: 'checkmark-circle-outline',
-  Profile: 'person-outline',
+const TAB_ICONS: Record<string, LucideIcon> = {
+  ClockIn: QrCode,
+  Planning: Calendar,
+  ShiftMarketplace: ArrowLeftRight,
+  Availabilities: CircleCheck,
+  Profile: User,
 };
 
 const TAB_LABELS: Record<string, string> = {
@@ -32,6 +32,8 @@ const FAB_SIZE = 62;
 // FAB, positionné en absolu à 50%, tombe pile dans cet espace réservé et
 // jamais sur un item voisin.
 export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const fabIndex = state.routes.findIndex((r) => r.name === 'ClockIn');
   // GPS seul (QR coupé) : l'icône du bouton central suit la méthode dispo.
   const qrEnabled = useClockInSettings()?.mobileClockInEnabled ?? true;
@@ -52,9 +54,10 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
       }
     };
 
+    const Icon = TAB_ICONS[route.name] ?? Circle;
     return (
       <Pressable key={route.key} onPress={onPress} style={styles.item} accessibilityRole="button" accessibilityState={isFocused ? { selected: true } : {}} accessibilityLabel={options.title ?? route.name}>
-        <Ionicons name={TAB_ICONS[route.name] ?? 'ellipse-outline'} size={21} color={isFocused ? colors.primary : colors.textSecondary} />
+        <Icon size={22} strokeWidth={2} color={isFocused ? c.primary : c.textSecondary} />
         <Text style={[styles.label, isFocused && styles.labelActive]}>{TAB_LABELS[route.name] ?? route.name}</Text>
       </Pressable>
     );
@@ -80,7 +83,7 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
           accessibilityRole="button"
           accessibilityLabel="Pointer"
         >
-          <Ionicons name={qrEnabled ? 'qr-code-outline' : 'location-outline'} size={26} color={colors.surface} />
+          {qrEnabled ? <QrCode size={26} strokeWidth={2} color={c.onPrimary} /> : <MapPin size={26} strokeWidth={2} color={c.onPrimary} />}
         </Pressable>
       ) : null}
       {/* Sans onglet Pointage (pointage mobile désactivé, décision #35) :
@@ -90,25 +93,29 @@ export function FloatingTabBar({ state, descriptors, navigation }: BottomTabBarP
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts, floatingShadow }: Theme) =>
+  StyleSheet.create({
   bar: {
     position: 'absolute',
     left: 16,
     right: 16,
     bottom: 22,
     height: 66,
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl + 4,
+    backgroundColor: c.background,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: c.border,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.xs,
-    ...nativeShadow.lg,
+    // Barre flottante : une des deux ombres permises (BRAND.md § Ombres).
+    ...floatingShadow,
   },
   sideGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   gap: { width: FAB_SIZE },
-  item: { alignItems: 'center', gap: 4, width: 58 },
-  label: { fontSize: 10.5, fontWeight: '600', color: colors.textSecondary },
-  labelActive: { color: colors.primary },
+  item: { alignItems: 'center', gap: spacing.xs, width: 58 },
+  label: { ...typography.caption,  color: c.textSecondary },
+  labelActive: { color: c.primary },
   fab: {
     position: 'absolute',
     left: '50%',
@@ -117,10 +124,10 @@ const styles = StyleSheet.create({
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: FAB_SIZE / 2,
-    backgroundColor: colors.primary,
+    backgroundColor: c.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...nativeShadow.lg,
+    ...floatingShadow,
   },
   fabLabel: {
     position: 'absolute',
@@ -129,8 +136,6 @@ const styles = StyleSheet.create({
     marginLeft: -29,
     width: 58,
     textAlign: 'center',
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: colors.primary,
-  },
+    ...typography.caption, fontFamily: fonts.bold, 
+    color: c.primary },
 });

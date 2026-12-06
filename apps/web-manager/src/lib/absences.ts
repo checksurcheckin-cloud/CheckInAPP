@@ -1,4 +1,5 @@
 import type { Absence, AbsenceType } from '@horaires/shared-types';
+import { shiftPalette } from '@horaires/ui-tokens';
 
 // Absences (décision #42) : libellés, couleurs et lecture par jour.
 
@@ -20,7 +21,7 @@ export const NEEDS_CERTIFICATE: AbsenceType[] = ['sick', 'work_accident'];
 // Maladie/accident en violet, congés en bleu-vert : distincts du rose des
 // indisponibilités déclarées (décision #14).
 export function absenceColors(type: AbsenceType): { bg: string; fg: string } {
-  return NEEDS_CERTIFICATE.includes(type) ? { bg: '#F3E8FF', fg: '#7E22CE' } : { bg: '#E0F2FE', fg: '#0369A1' };
+  return NEEDS_CERTIFICATE.includes(type) ? { bg: shiftPalette[3].bg, fg: shiftPalette[3].text } : { bg: shiftPalette[1].bg, fg: shiftPalette[1].text };
 }
 
 export function dateKey(date: Date): string {

@@ -1,5 +1,12 @@
 # DESIGN.md — Application de planning d'équipe
 
+> **⚠ Couleurs, police et logo remplacés par la charte CheckIn**
+> (`apps/checkin-mobile/docs/BRAND.md`, valeurs web dans `packages/ui-tokens`) :
+> vert `#067647` au lieu de l'indigo, action primaire verte au lieu de noire,
+> Manrope au lieu d'Inter. Ce document reste la référence pour la mise en page
+> du web-manager (densité, grille, bordures fines, navigation latérale) ; en cas
+> de conflit sur une valeur (couleur, police, rayon, ombre), la charte l'emporte.
+
 > Système de design pour une application de gestion de planning du personnel (type Shyfter).
 > Inspiration : **Cal.com** pour la partie calendrier (sobriété monochrome, créneaux lisibles) et **Linear / Notion** pour l'aspect tableau de bord SaaS (densité maîtrisée, bordures fines, navigation latérale calme).
 > À déposer à la racine du projet : un agent de code (Claude, Cursor, Stitch…) s'en sert pour générer une interface cohérente.

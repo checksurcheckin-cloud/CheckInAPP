@@ -1,24 +1,43 @@
-/* Mêmes couleurs que @horaires/ui-tokens ; barre latérale sombre pour ne
-   jamais confondre la console interne avec l'espace manager des clients. */
+/* Charte CheckIn (apps/checkin-mobile/docs/BRAND.md), mêmes valeurs que
+   @horaires/ui-tokens. Barre latérale aux couleurs du mode sombre de la
+   charte, pour ne jamais confondre la console interne avec l'espace manager
+   des clients. */
 :root {
-  --primary: #2563eb;
-  --primary-dark: #1d4ed8;
-  --primary-tint: #eff6ff;
-  --success: #16a34a;
-  --success-tint: #f0fdf4;
-  --warning: #d97706;
-  --warning-tint: #fffbeb;
-  --danger: #dc2626;
-  --danger-tint: #fef2f2;
-  --bg: #f6f7f9;
+  --primary: #067647;
+  --primary-dark: #05603a;
+  --primary-tint: #ecfdf3;
+  --on-primary: #ffffff;
+  --success: #067647;
+  --success-tint: #ecfdf3;
+  --warning: #b54708;
+  --warning-tint: #fffaeb;
+  --danger: #b42318;
+  --danger-tint: #fef3f2;
+  --neutral: #475467;
+  --neutral-tint: #f2f4f7;
+  --bg: #f4f5f7;
   --surface: #ffffff;
-  --text: #111827;
-  --text-2: #6b7280;
-  --border: #e5e7eb;
-  --sidebar: #0f172a;
-  --sidebar-2: #1e293b;
-  --radius: 14px;
-  --shadow: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 14px rgba(17, 24, 39, 0.05);
+  --subtle: #f9fafb;
+  --text: #0b1220;
+  --text-2: #475467;
+  --text-3: #667085;
+  --border: #e4e7ec;
+  --border-strong: #d0d5dd;
+  /* Mode sombre de la charte (barre latérale, connexion). */
+  --sidebar: #0b1220;
+  --sidebar-2: #151d2e;
+  --sidebar-border: #263044;
+  --sidebar-text: #f4f5f7;
+  --sidebar-text-2: #98a2b3;
+  --sidebar-primary: #47cd89;
+  --sidebar-on-primary: #0b1220;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 16px;
+  /* Pas d'ombre sur les cartes (charte) ; seulement les éléments flottants. */
+  --shadow: none;
+  --shadow-floating: 0 8px 16px rgba(11, 18, 32, 0.16);
+  --font: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 * {
@@ -27,7 +46,8 @@
 
 body {
   margin: 0;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font);
+  font-weight: 500;
   font-size: 14px;
   color: var(--text);
   background: var(--bg);
@@ -36,7 +56,7 @@ body {
 
 h1,
 h2 {
-  font-family: Sora, Inter, sans-serif;
+  font-family: var(--font);
   margin: 0;
   letter-spacing: -0.01em;
 }
@@ -44,7 +64,7 @@ h1 {
   font-size: 24px;
 }
 h2 {
-  font-size: 15px;
+  font-size: 16px;
   margin-bottom: 14px;
 }
 a {
@@ -59,7 +79,7 @@ a:hover {
   color: var(--text-2);
 }
 .small {
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .strong {
   font-weight: 600;
@@ -96,7 +116,7 @@ a:hover {
   width: 236px;
   flex-shrink: 0;
   background: var(--sidebar);
-  color: #e2e8f0;
+  color: var(--sidebar-text);
   display: flex;
   flex-direction: column;
   padding: 20px 14px;
@@ -106,27 +126,37 @@ a:hover {
 }
 .brand {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 10px;
   padding: 0 8px 22px;
+}
+.brand-logo {
+  width: 120px;
+  height: auto;
+}
+.login-logo {
+  width: 140px;
+  height: auto;
+  margin-bottom: 4px;
 }
 .brand-mark {
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--primary);
   display: grid;
   place-items: center;
-  color: #fff;
+  color: var(--sidebar-text);
 }
 .brand-name {
-  font-family: Sora, sans-serif;
+  font-family: var(--font);
   font-weight: 700;
-  color: #fff;
+  color: var(--sidebar-text);
 }
 .brand-sub {
-  font-size: 11.5px;
-  color: #94a3b8;
+  font-size: 12px;
+  color: var(--sidebar-text-2);
 }
 .nav {
   display: flex;
@@ -139,8 +169,8 @@ a:hover {
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 9px;
-  color: #cbd5e1;
+  border-radius: var(--radius-sm);
+  color: var(--sidebar-text-2);
   font-weight: 500;
 }
 .nav-link:hover {
@@ -148,11 +178,11 @@ a:hover {
   text-decoration: none;
 }
 .nav-link.active {
-  background: var(--primary);
-  color: #fff;
+  background: var(--sidebar-primary);
+  color: var(--sidebar-on-primary);
 }
 .sidebar-footer {
-  border-top: 1px solid var(--sidebar-2);
+  border-top: 1px solid var(--sidebar-border);
   padding: 14px 8px 0;
   display: flex;
   flex-direction: column;
@@ -164,11 +194,11 @@ a:hover {
 }
 .who-name {
   font-weight: 600;
-  color: #fff;
+  color: var(--sidebar-text);
 }
 .who-role {
   font-size: 12px;
-  color: #94a3b8;
+  color: var(--sidebar-text-2);
 }
 .main {
   flex: 1;
@@ -218,13 +248,13 @@ a:hover {
   margin-bottom: 0;
 }
 .stat-label {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
 }
 .stat-value {
-  font-family: Sora, sans-serif;
-  font-size: 26px;
+  font-family: var(--font);
+  font-size: 24px;
   font-weight: 700;
 }
 .stat-hint {
@@ -322,7 +352,7 @@ a:hover {
   background: var(--danger);
 }
 .tone-muted {
-  background: #cbd5e1;
+  background: var(--border-strong);
 }
 
 /* ---------- Pastilles ---------- */
@@ -351,14 +381,14 @@ a:hover {
   color: var(--danger);
 }
 .badge-muted {
-  background: #f1f5f9;
+  background: var(--neutral-tint);
   color: var(--text-2);
 }
 .online {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .online-dot {
@@ -377,7 +407,7 @@ a:hover {
   color: var(--text-2);
 }
 .online-off .online-dot {
-  background: #cbd5e1;
+  background: var(--border-strong);
 }
 
 /* ---------- Tableaux ---------- */
@@ -398,7 +428,7 @@ th {
   letter-spacing: 0.04em;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
-  background: #fafbfc;
+  background: var(--subtle);
 }
 td {
   padding: 12px 16px;
@@ -416,7 +446,7 @@ tr.clickable {
   cursor: pointer;
 }
 tr.clickable:hover td {
-  background: #f8fafc;
+  background: var(--subtle);
 }
 .empty-row {
   text-align: center;
@@ -437,7 +467,7 @@ tr.clickable:hover td {
   gap: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 0 12px;
   color: var(--text-2);
   min-width: 280px;
@@ -454,7 +484,7 @@ textarea {
   font: inherit;
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   padding: 8px 10px;
   background: var(--surface);
 }
@@ -476,7 +506,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
   flex: 1;
@@ -496,7 +526,7 @@ textarea:focus {
 .form fieldset:disabled input,
 .form fieldset:disabled select,
 .form fieldset:disabled textarea {
-  background: #f8fafc;
+  background: var(--subtle);
   color: var(--text-2);
 }
 
@@ -506,7 +536,7 @@ textarea:focus {
   justify-content: center;
   gap: 8px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 9px 16px;
   font: inherit;
   font-weight: 600;
@@ -518,7 +548,7 @@ textarea:focus {
 }
 .btn-primary {
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--primary-dark);
@@ -528,18 +558,18 @@ textarea:focus {
 }
 .btn-ghost-dark {
   background: var(--sidebar-2);
-  color: #e2e8f0;
+  color: var(--sidebar-text);
   justify-content: flex-start;
 }
 .btn-ghost-dark:hover {
-  background: #334155;
+  background: var(--sidebar-border);
 }
 
 .segmented {
   display: inline-flex;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 3px;
 }
 .segmented button {
@@ -549,12 +579,12 @@ textarea:focus {
   font-weight: 600;
   color: var(--text-2);
   padding: 6px 14px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .segmented button.active {
   background: var(--text);
-  color: #fff;
+  color: var(--on-primary);
 }
 
 /* ---------- Sites ---------- */
@@ -565,7 +595,7 @@ textarea:focus {
 }
 .site {
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   padding: 12px 14px;
 }
 .site-head {
@@ -579,19 +609,19 @@ textarea:focus {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 30% 20%, #1e3a8a 0%, var(--sidebar) 60%);
+  background: var(--sidebar);
   padding: 16px;
 }
 .login-card {
   width: 100%;
   max-width: 380px;
   background: var(--surface);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   padding: 30px;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-floating);
 }
 .login-card p {
   margin: -8px 0 4px;
@@ -600,16 +630,16 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
 }
 .login-mark {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
+  border-radius: var(--radius-lg);
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   display: grid;
   place-items: center;
 }

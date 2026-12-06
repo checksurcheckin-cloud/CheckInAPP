@@ -75,7 +75,7 @@ const styles: Record<string, React.CSSProperties> = {
   reinforcement: {
     fontSize: 11,
     fontWeight: 600,
-    color: '#6D28D9',
+    color: colors.neutral,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',

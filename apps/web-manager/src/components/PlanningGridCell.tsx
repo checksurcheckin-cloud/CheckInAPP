@@ -166,7 +166,7 @@ export function PlanningGridCell({
   );
 }
 
-const UNAVAILABLE_BG = '#FEF2F2';
+const UNAVAILABLE_BG = colors.dangerTint;
 
 function unavailabilityLabel(info: UnavailabilityInfo): string {
   switch (info.kind) {

@@ -10,12 +10,14 @@
     "build": "echo 'build géré via EAS Build, pas via turbo pour le mobile'"
   },
   "dependencies": {
+    "@expo-google-fonts/manrope": "^0.4.3",
     "@expo/dom-webview": "~58.0.2",
     "@horaires/api-client": "workspace:*",
     "@horaires/shared-types": "workspace:*",
     "@horaires/ui-tokens": "workspace:*",
     "expo": "~58.0.20",
     "expo-camera": "~58.0.13",
+    "expo-font": "~58.0.10",
     "expo-secure-store": "~58.0.2",
     "expo-status-bar": "~58.0.4",
     "react": "19.3.0",

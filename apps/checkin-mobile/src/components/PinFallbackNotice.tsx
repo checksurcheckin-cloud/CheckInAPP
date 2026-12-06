@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
+import { WifiOff, X } from 'lucide-react-native';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 type Props = { onClose: () => void };
 
@@ -11,10 +11,12 @@ type Props = { onClose: () => void };
 // PIN fonctionnel — il n'y a rien à envoyer depuis un téléphone qui n'a
 // pas de réseau.
 export function PinFallbackNotice({ onClose }: Props) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
     <View style={styles.banner}>
       <View style={styles.iconWrap}>
-        <Ionicons name="wifi-outline" size={18} color={colors.textPrimary} />
+        <WifiOff size={18} strokeWidth={2} color={c.text} />
       </View>
       <View style={styles.textWrap}>
         <Text style={styles.title}>Connexion indisponible</Text>
@@ -22,31 +24,32 @@ export function PinFallbackNotice({ onClose }: Props) {
           Identifiez-vous directement sur la tablette du site avec votre badge ou votre code PIN.
         </Text>
       </View>
-      <Pressable onPress={onClose} hitSlop={8}>
-        <Ionicons name="close" size={18} color={colors.textSecondary} />
+      <Pressable onPress={onClose} hitSlop={13} accessibilityRole="button" accessibilityLabel="Fermer">
+        <X size={18} strokeWidth={2} color={c.textSecondary} />
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts }: Theme) =>
+  StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,
-    backgroundColor: colors.warningTint,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    backgroundColor: c.warning.bg,
+    borderRadius: radius.md,
+    padding: spacing.lg,
   },
   iconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.sm + 4,
-    backgroundColor: colors.surface,
+    width: 32,
+    height: 32,
+    borderRadius: radius.full,
+    backgroundColor: c.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
   textWrap: { flex: 1 },
-  title: { fontSize: typography.sizes.sm, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
-  text: { fontSize: 12.5, color: colors.textSecondary, lineHeight: 17 },
+  title: { ...typography.small, fontFamily: fonts.bold,  color: c.text, marginBottom: spacing.xs},
+  text: { ...typography.small, color: c.textSecondary },
 });

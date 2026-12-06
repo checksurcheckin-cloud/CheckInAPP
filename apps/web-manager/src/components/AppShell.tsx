@@ -6,7 +6,6 @@ import {
   ArrowLeftRight,
   Users,
   LogOut,
-  CalendarClock,
   Settings,
   MapPin,
   ChevronLeft,
@@ -17,7 +16,7 @@ import {
   Receipt,
   ClipboardCheck,
 } from 'lucide-react';
-import { colors, gradients, spacing, radius, typography } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
 import { useSiteScope } from '../lib/queries';
 import { clockingSites } from '../lib/siteScope';
@@ -79,13 +78,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         style={{ ...styles.sidebar, width: collapsed ? 84 : 220, padding: collapsed ? spacing.sm : spacing.lg }}
       >
         <div style={styles.brandRow}>
-          <div style={styles.brandMark}>
-            <CalendarClock size={18} color={colors.surface} strokeWidth={2.5} />
-          </div>
-          {collapsed ? null : (
-            <span className="gradient-text" style={styles.brand}>
-              Horaires
-            </span>
+          {collapsed ? (
+            <img src="/checkin-mark.svg" alt="CheckIn" style={styles.brandMark} />
+          ) : (
+            <img src="/checkin-logo.svg" alt="CheckIn" style={styles.brandLogo} />
           )}
         </div>
         <nav className="app-sidebar-nav" style={styles.nav}>
@@ -151,8 +147,7 @@ const styles: Record<string, React.CSSProperties> = {
   root: { display: 'flex', height: '100vh', backgroundColor: colors.background },
   sidebar: {
     flexShrink: 0,
-    // bg-subtle de DESIGN.md (pas de jeton partagé pour ce gris).
-    backgroundColor: '#F4F4F2',
+    backgroundColor: colors.surface,
     borderRight: `1px solid ${colors.border}`,
     display: 'flex',
     flexDirection: 'column',
@@ -165,22 +160,10 @@ const styles: Record<string, React.CSSProperties> = {
     overflowY: 'auto',
   },
   brandRow: { display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xl },
-  brandMark: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.md,
-    background: gradients.brand,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  brand: {
-    fontFamily: "'Inter', sans-serif",
-    fontSize: typography.sizes.lg,
-    fontWeight: 600,
-    letterSpacing: '-0.02em',
-  },
+  // Logo de la charte (fichiers de assets/brand copiés dans public/) : jamais
+  // réécrit en texte à côté du symbole. Logo complet ≥ 96 px de large.
+  brandMark: { width: 32, height: 32, flexShrink: 0 },
+  brandLogo: { width: 120, height: 'auto', flexShrink: 0 },
   nav: { display: 'flex', flexDirection: 'column', gap: spacing.xs, flex: 1 },
   navLink: {
     display: 'flex',
@@ -194,8 +177,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 500,
     whiteSpace: 'nowrap',
   },
-  // Actif = fond bg-hover + texte principal, pas de couleur vive (DESIGN.md).
-  navLinkActive: { backgroundColor: '#EEEEEC', color: colors.textPrimary, fontWeight: 600 },
+  // Actif = état actif de la charte : fond `primaryTint`, texte `primary`.
+  navLinkActive: { backgroundColor: colors.primaryTint, color: colors.primary, fontWeight: 600 },
   navLinkCollapsed: { justifyContent: 'center', paddingLeft: spacing.xs, paddingRight: spacing.xs },
   collapseButton: {
     display: 'flex',

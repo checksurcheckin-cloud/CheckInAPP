@@ -361,7 +361,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `6px ${spacing.md}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     fontSize: typography.sizes.sm,
     cursor: 'pointer',
@@ -369,7 +369,7 @@ const styles: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
+    backgroundColor: colors.overlay,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

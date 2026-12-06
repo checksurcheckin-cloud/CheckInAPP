@@ -107,7 +107,7 @@ const styles: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
+    backgroundColor: colors.overlay,
     backdropFilter: 'blur(6px)',
     WebkitBackdropFilter: 'blur(6px)',
     display: 'flex',
@@ -129,7 +129,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: spacing.lg },
   title: {
-    fontFamily: "'Inter', sans-serif",
+    fontFamily: typography.fontFamilyDisplay,
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,

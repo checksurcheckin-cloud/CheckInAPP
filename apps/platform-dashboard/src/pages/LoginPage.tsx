@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 
 // Pas d'inscription : les comptes sont créés par script
@@ -27,9 +26,7 @@ export function LoginPage() {
   return (
     <div className="login">
       <form className="login-card" onSubmit={submit}>
-        <span className="login-mark">
-          <ShieldCheck size={22} />
-        </span>
+        <img className="login-logo" src="/checkin-logo.svg" alt="CheckIn" />
         <h1>Console plateforme</h1>
         <p className="muted">Accès réservé à l’équipe CheckInApp</p>
         <label>

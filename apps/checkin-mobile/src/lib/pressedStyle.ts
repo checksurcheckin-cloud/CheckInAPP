@@ -1,4 +1,5 @@
 import type { StyleProp, ViewStyle } from 'react-native';
+import { opacity } from '../theme';
 
 // Aucun Pressable de l'app n'avait de retour visuel à l'appui (style
 // statique) — ce helper compose n'importe quel style existant avec un léger
@@ -9,6 +10,6 @@ export function withPressedFeedback(
 ) {
   return ({ pressed }: { pressed: boolean }): StyleProp<ViewStyle> => [
     ...baseStyles,
-    pressed ? { opacity: 0.75, transform: [{ scale: 0.97 }] } : null,
+    pressed ? { opacity: opacity.pressed, transform: [{ scale: 0.97 }] } : null,
   ];
 }

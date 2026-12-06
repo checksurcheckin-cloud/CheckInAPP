@@ -1,9 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet, RefreshControl, ActivityIndicator, Modal } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Check, ChevronLeft, ChevronRight, Pencil, Repeat, X } from 'lucide-react-native';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import { useQueryClient } from '@tanstack/react-query';
-import { colors, spacing, radius, nativeShadow } from '@horaires/ui-tokens';
 import type { Availability } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useManualRefresh, useMyAvailabilities, useRefreshOnFocus } from '../lib/queries';
@@ -11,7 +10,7 @@ import { queryKeys, useManualRefresh, useMyAvailabilities, useRefreshOnFocus } f
 const NO_AVAILABILITIES: Availability[] = [];
 const REFRESHED_KEYS = [queryKeys.myAvailabilities];
 import { ConfirmationBanner } from '../components/ConfirmationBanner';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { BeachIcon } from '../components/BeachIcon';
 import { useNavigation } from '@react-navigation/native';
 import { withPressedFeedback } from '../lib/pressedStyle';
@@ -113,9 +112,11 @@ function describeUnavailableRange(record: Availability): { label: string; mode: 
 // de la récurrence (par opposition à une déclaration qui n'engagerait que la
 // semaine affichée) — voir isRecurringApplied.
 function RecurringBadge() {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
-    <View style={styles.recurringBadge}>
-      <Ionicons name="repeat" size={11} color={colors.primary} />
+    <View style={styles.recurringBadge} accessibilityLabel="Indisponibilité récurrente">
+      <Repeat size={12} strokeWidth={2} color={c.primary} />
     </View>
   );
 }
@@ -159,6 +160,8 @@ function RecurringBadge() {
 // ; à l'inverse, "Exception cette semaine" signale une semaine où une
 // récurrence existante a été explicitement mise en pause.
 export function AvailabilitiesScreen() {
+  const { colors: c, scheme } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation();
   const { user } = useAuth();
   const [weekStart, setWeekStart] = useState(() => getWeekStart());
@@ -423,18 +426,28 @@ export function AvailabilitiesScreen() {
         style={withPressedFeedback(styles.leaveLink)}
         accessibilityRole="button"
       >
-        <BeachIcon size={20} color={colors.primary} />
+        <BeachIcon size={20} color={c.primary} />
         <Text style={styles.leaveLinkText}>Mes congés</Text>
         <Text style={styles.leaveLinkHint}>Demander, suivre</Text>
-        <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+        <ChevronRight size={18} strokeWidth={2} color={c.textSecondary} />
       </Pressable>
       <View style={styles.weekNav}>
-        <Pressable style={styles.weekNavButton} onPress={() => setWeekStart((d) => addDays(d, -7))}>
-          <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
+        <Pressable
+          style={withPressedFeedback(styles.weekNavButton)}
+          onPress={() => setWeekStart((d) => addDays(d, -7))}
+          accessibilityRole="button"
+          accessibilityLabel="Semaine précédente"
+        >
+          <ChevronLeft size={20} strokeWidth={2} color={c.textSecondary} />
         </Pressable>
         <Text style={styles.subtitle}>Semaine du {weekRangeLabel(weekStart)}</Text>
-        <Pressable style={styles.weekNavButton} onPress={() => setWeekStart((d) => addDays(d, 7))}>
-          <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+        <Pressable
+          style={withPressedFeedback(styles.weekNavButton)}
+          onPress={() => setWeekStart((d) => addDays(d, 7))}
+          accessibilityRole="button"
+          accessibilityLabel="Semaine suivante"
+        >
+          <ChevronRight size={20} strokeWidth={2} color={c.textSecondary} />
         </Pressable>
       </View>
 
@@ -443,7 +456,7 @@ export function AvailabilitiesScreen() {
       <ScrollView
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
       >
         {DAYS.map((label, day) => {
           const record = recordForDay.get(day);
@@ -468,7 +481,7 @@ export function AvailabilitiesScreen() {
           return (
             <View
               key={label}
-              style={[styles.dayCard, editing && styles.dayCardEditing, !available && styles.dayCardOff, past && styles.dayCardPast]}
+              style={[styles.dayCard, editing && styles.dayCardEditing, past && styles.dayCardPast]}
             >
               <View style={styles.dayRow}>
                 <View>
@@ -486,7 +499,7 @@ export function AvailabilitiesScreen() {
                     accessibilityState={{ checked: available, disabled: busy || past }}
                   >
                     {busy ? (
-                      <ActivityIndicator size="small" color={colors.textSecondary} />
+                      <ActivityIndicator size="small" color={c.textSecondary} />
                     ) : (
                       <View style={[styles.toggleTrack, available && styles.toggleTrackOn]}>
                         <View style={[styles.toggleKnob, available && styles.toggleKnobOn]} />
@@ -532,7 +545,7 @@ export function AvailabilitiesScreen() {
                   <Pressable onPress={() => startEditingUnavailableRange(day)} style={styles.narrowedRow}>
                     {isRecurringApplied ? <RecurringBadge /> : null}
                     <Text style={styles.timePillText}>{describeUnavailableRange(effective!).label}</Text>
-                    <Ionicons name="pencil" size={13} color={colors.textSecondary} />
+                    <Pencil size={14} strokeWidth={2} color={c.textSecondary} />
                   </Pressable>
                 )}
               </View>
@@ -564,11 +577,11 @@ export function AvailabilitiesScreen() {
                       </Text>
                       <Text style={styles.timeButtonValue}>{rangeTime}</Text>
                     </Pressable>
-                    <Pressable style={styles.rowSaveBtn} onPress={saveEditing}>
-                      <Ionicons name="checkmark" size={16} color={colors.surface} />
+                    <Pressable style={withPressedFeedback(styles.rowSaveBtn)} onPress={saveEditing} accessibilityRole="button" accessibilityLabel="Enregistrer la plage">
+                      <Check size={20} strokeWidth={2} color={c.onPrimary} />
                     </Pressable>
-                    <Pressable style={styles.rowCancelBtn} onPress={cancelEditing}>
-                      <Ionicons name="close" size={16} color={colors.textSecondary} />
+                    <Pressable style={withPressedFeedback(styles.rowCancelBtn)} onPress={cancelEditing} accessibilityRole="button" accessibilityLabel="Annuler">
+                      <X size={20} strokeWidth={2} color={c.textSecondary} />
                     </Pressable>
                   </View>
                   <Pressable onPress={() => applyRecurringFullDayBlock(day)}>
@@ -585,6 +598,7 @@ export function AvailabilitiesScreen() {
         isVisible={pickerOpen}
         mode="time"
         is24Hour
+        isDarkModeEnabled={scheme === 'dark'}
         locale="fr-FR"
         date={timeToDate(rangeTime)}
         onConfirm={confirmPickedTime}
@@ -633,164 +647,156 @@ export function AvailabilitiesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, sizes, fonts, opacity, floatingShadow }: Theme) =>
+  StyleSheet.create({
   leaveLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.md,
+    backgroundColor: c.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
   },
-  leaveLinkText: { fontFamily: fonts.bodySemiBold, fontSize: 14, color: colors.textPrimary },
-  leaveLinkHint: { flex: 1, fontSize: 12.5, color: colors.textSecondary },
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: 28, paddingHorizontal: 24 },
+  leaveLinkText: { ...typography.small, fontFamily: fonts.semibold,  color: c.text },
+  leaveLinkHint: { flex: 1, ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary },
+  container: { flex: 1, backgroundColor: c.background, paddingTop: spacing.xxl, paddingHorizontal: spacing.lg },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontFamily: fonts.display, fontSize: 24, color: colors.textPrimary, letterSpacing: -0.2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+  title: { ...typography.title,  color: c.text },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryTint,
+    width: sizes.touchMin,
+    height: sizes.touchMin,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
   },
-  avatarText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.primary },
-  subtitle: { fontSize: 13.5, color: colors.textSecondary, lineHeight: 18 },
-  weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 6 },
+  avatarText: { ...typography.small, fontFamily: fonts.bold,  color: c.primary },
+  subtitle: { ...typography.small,  color: c.textSecondary },
+  weekNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.lg, marginTop: spacing.sm},
   weekNavButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: sizes.touchMin,
+    height: sizes.touchMin,
+    borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    borderColor: c.border,
+    backgroundColor: c.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  list: { marginTop: 22, gap: 10, paddingBottom: 190 },
+  list: { marginTop: spacing.xl, gap: spacing.md, paddingBottom: spacing.xxxl},
   dayCard: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderRadius: 18,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.border,
+    borderRadius: radius.md,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.lg,
   },
   dayCardEditing: {
-    borderColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.18,
-    shadowRadius: 4,
-    elevation: 3,
+    borderColor: c.primary,
+    borderWidth: 2,
   },
-  dayCardOff: { opacity: 0.62 },
-  dayCardPast: { opacity: 0.45, backgroundColor: colors.background },
+  dayCardPast: { opacity: opacity.disabled, backgroundColor: c.background },
 
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dayName: { fontFamily: fonts.displaySemiBold, fontSize: 14.5, color: colors.textPrimary, marginBottom: 8 },
-  dayDate: { fontFamily: fonts.bodyMedium, fontSize: 13, color: colors.textSecondary },
+  dayName: { ...typography.small, fontFamily: fonts.bold,  color: c.text, marginBottom: spacing.sm},
+  dayDate: { ...typography.small,  color: c.textSecondary },
 
   toggle: { alignSelf: 'flex-start' },
-  toggleTrack: { width: 40, height: 23, borderRadius: 12, backgroundColor: colors.border, justifyContent: 'center' },
-  toggleTrackOn: { backgroundColor: colors.primary },
-  toggleKnob: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.surface, marginLeft: 2.5, ...nativeShadow.sm },
-  toggleKnobOn: { marginLeft: 19.5 },
+  toggleTrack: { width: 40, height: 23, borderRadius: radius.md, backgroundColor: c.border, justifyContent: 'center' },
+  toggleTrackOn: { backgroundColor: c.primary },
+  toggleKnob: { width: 18, height: 18, borderRadius: radius.full, backgroundColor: c.surface, marginLeft: spacing.xs, borderWidth: 1, borderColor: c.border },
+  toggleKnobOn: { marginLeft: spacing.xl},
 
-  availableCol: { alignItems: 'flex-end', gap: 2 },
-  onLabel: { fontSize: 12.5, color: colors.textPrimary, fontWeight: '600' },
-  pausedNote: { fontSize: 10.5, color: colors.primary, fontWeight: '600' },
-  pastNote: { fontSize: 10.5, color: colors.textSecondary, fontWeight: '600' },
-  offLabel: { fontSize: 12.5, color: colors.textSecondary, fontWeight: '600' },
-  offLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  unavailableCol: { alignItems: 'flex-end', gap: 4 },
-  narrowLink: { fontSize: 11.5, color: colors.primary, fontWeight: '600' },
-  narrowedRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  timePillText: { fontFamily: fonts.displaySemiBold, fontSize: 12.5, color: colors.textPrimary },
+  availableCol: { alignItems: 'flex-end', gap: spacing.xs},
+  onLabel: { ...typography.caption,  color: c.text },
+  pausedNote: { ...typography.caption,  color: c.primary },
+  pastNote: { ...typography.caption,  color: c.textSecondary },
+  offLabel: { ...typography.caption,  color: c.textSecondary },
+  offLabelRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  unavailableCol: { alignItems: 'flex-end', gap: spacing.xs},
+  narrowLink: { ...typography.caption,  color: c.primary },
+  narrowedRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  timePillText: { ...typography.caption, fontFamily: fonts.bold, color: c.text, fontVariant: ['tabular-nums'] },
   recurringBadge: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.primaryTint,
+    width: 20,
+    height: 20,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  editBlock: { marginTop: spacing.sm, gap: spacing.sm },
-  modeRow: { flexDirection: 'row', gap: 8 },
+  editBlock: { marginTop: spacing.sm, gap: spacing.sm},
+  modeRow: { flexDirection: 'row', gap: spacing.sm},
   modeButton: {
     flex: 1,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     borderRadius: radius.full,
-    paddingVertical: 7,
+    minHeight: sizes.touchMin,
+    justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
   },
-  modeButtonActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  modeButtonText: { fontSize: 12.5, fontWeight: '600', color: colors.textSecondary },
-  modeButtonTextActive: { color: colors.surface },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  modeButtonActive: { backgroundColor: c.primary, borderColor: c.primary },
+  modeButtonText: { ...typography.caption,  color: c.textSecondary },
+  modeButtonTextActive: { color: c.onPrimary },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
   timeButton: {
     flex: 1,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     borderRadius: radius.md,
+    minHeight: sizes.input,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: spacing.sm,
     alignItems: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: c.surface,
   },
-  timeButtonLabel: { fontSize: 10, color: colors.textSecondary, marginBottom: 1 },
-  timeButtonValue: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.textPrimary },
-  rowSaveBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  rowCancelBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  resetFullDayText: { fontSize: 11.5, color: colors.textSecondary, fontWeight: '600', textDecorationLine: 'underline' },
+  timeButtonLabel: { ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary, marginBottom: spacing.xs},
+  timeButtonValue: { ...typography.small, fontFamily: fonts.bold, color: c.text, fontVariant: ['tabular-nums'] },
+  rowSaveBtn: { width: sizes.touchMin, height: sizes.touchMin, borderRadius: radius.full, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' },
+  rowCancelBtn: { width: sizes.touchMin, height: sizes.touchMin, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  resetFullDayText: { ...typography.caption,  color: c.textSecondary, textDecorationLine: 'underline' },
 
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(17, 24, 39, 0.45)',
+    backgroundColor: c.overlay,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: spacing.xxl,
   },
   modalCard: {
     width: '100%',
-    backgroundColor: colors.surface,
-    borderRadius: 20,
-    padding: 22,
-    gap: 12,
-    ...nativeShadow.lg,
+    backgroundColor: c.surface,
+    borderRadius: radius.lg,
+    padding: spacing.xl,
+    gap: spacing.md,
+    ...floatingShadow,
   },
-  modalTitle: { fontFamily: fonts.displaySemiBold, fontSize: 17, color: colors.textPrimary },
-  modalMessage: { fontSize: 13.5, color: colors.textSecondary, lineHeight: 19 },
-  modalPrimaryBtn: { backgroundColor: colors.primary, borderRadius: 14, paddingVertical: 13, alignItems: 'center', marginTop: 4 },
-  modalPrimaryBtnText: { color: colors.surface, fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
-  modalSecondaryBtn: { borderWidth: 1.5, borderColor: colors.danger, borderRadius: 14, paddingVertical: 13, alignItems: 'center' },
-  modalSecondaryBtnText: { color: colors.danger, fontSize: 13.5, fontWeight: '700' },
-  modalCancelBtn: { alignItems: 'center', paddingVertical: 6 },
-  modalCancelBtnText: { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  modalTitle: { ...typography.heading,  color: c.text },
+  modalMessage: { ...typography.small,  color: c.textSecondary },
+  modalPrimaryBtn: { backgroundColor: c.primary, borderRadius: radius.md, minHeight: sizes.button, paddingHorizontal: spacing.lg, justifyContent: 'center', alignItems: 'center', marginTop: spacing.xs },
+  modalPrimaryBtnText: { color: c.onPrimary, ...typography.small, fontFamily: fonts.bold,  textAlign: 'center' },
+  modalSecondaryBtn: { borderWidth: 1, borderColor: c.border, borderRadius: radius.md, minHeight: sizes.button, paddingHorizontal: spacing.lg, justifyContent: 'center', alignItems: 'center' },
+  modalSecondaryBtnText: { color: c.danger.fg, ...typography.small, fontFamily: fonts.bold },
+  modalCancelBtn: { alignItems: 'center', justifyContent: 'center', minHeight: sizes.touchMin },
+  modalCancelBtnText: { color: c.textSecondary, ...typography.small, fontFamily: fonts.semibold },
 
-  saveBar: { position: 'absolute', left: 24, right: 24, bottom: 102 },
+  saveBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 102 },
   saveBtn: {
-    backgroundColor: colors.primary,
+    backgroundColor: c.primary,
     alignItems: 'center',
-    paddingVertical: 15,
-    borderRadius: 16,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.28,
-    shadowRadius: 24,
-    elevation: 6,
+    justifyContent: 'center',
+    minHeight: sizes.button,
+    borderRadius: radius.md,
   },
-  saveBtnText: { color: colors.surface, fontSize: 14.5, fontWeight: '700' },
+  saveBtnText: { color: c.onPrimary, ...typography.small, fontFamily: fonts.bold },
 });

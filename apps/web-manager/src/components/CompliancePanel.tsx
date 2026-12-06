@@ -117,7 +117,7 @@ const styles: Record<string, React.CSSProperties> = {
   overlay: {
     position: 'fixed',
     inset: 0,
-    backgroundColor: 'rgba(17, 24, 39, 0.4)',
+    backgroundColor: colors.overlay,
     backdropFilter: 'blur(6px)',
     WebkitBackdropFilter: 'blur(6px)',
     display: 'flex',
@@ -152,7 +152,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   title: {
-    fontFamily: "'Inter', sans-serif",
+    fontFamily: typography.fontFamilyDisplay,
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,
@@ -164,8 +164,8 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     padding: spacing.sm,
     borderRadius: radius.md,
-    backgroundColor: '#FEF3C7',
-    color: '#92400E',
+    backgroundColor: colors.warningTint,
+    color: colors.warning,
     fontSize: typography.sizes.sm,
   },
   empty: { color: colors.textSecondary, fontSize: typography.sizes.sm, margin: 0 },

@@ -1,22 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, nativeShadow, radius, spacing, typography } from '@horaires/ui-tokens';
+import { ChevronLeft, ChevronRight, Coffee, LogIn, LogOut, Play, type LucideIcon } from 'lucide-react-native';
 import type { TimeEntrySource, TimeEntryType } from '@horaires/shared-types';
 import { useMyTimeEntries } from '../lib/queries';
 import { buildHistory, formatWorked } from '../lib/timeEntryHistory';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 const MONTHS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
   'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 ];
 
-const TYPE_STYLES: Record<TimeEntryType, { label: string; icon: keyof typeof Ionicons.glyphMap; color: string }> = {
-  clock_in: { label: 'Arrivée', icon: 'log-in-outline', color: colors.success },
-  break_start: { label: 'Pause', icon: 'cafe-outline', color: colors.warning },
-  break_end: { label: 'Reprise', icon: 'play-outline', color: colors.primary },
-  clock_out: { label: 'Départ', icon: 'log-out-outline', color: colors.textSecondary },
+// Couleur = clé du thème (résolue au rendu, mode clair ou sombre).
+const TYPE_STYLES: Record<TimeEntryType, { label: string; icon: LucideIcon; tone: (c: Theme['colors']) => string }> = {
+  clock_in: { label: 'Arrivée', icon: LogIn, tone: (c) => c.success.fg },
+  break_start: { label: 'Pause', icon: Coffee, tone: (c) => c.warning.fg },
+  break_end: { label: 'Reprise', icon: Play, tone: (c) => c.primary },
+  clock_out: { label: 'Départ', icon: LogOut, tone: (c) => c.textSecondary },
 };
 
 const SOURCE_LABELS: Record<TimeEntrySource, string> = {
@@ -40,6 +40,8 @@ function time(iso: string) {
 // « accessible » de la conformité belge). Lecture seule : une correction
 // passe par le manager (pointage manuel, motif obligatoire).
 export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const currentMonth = useMemo(() => startOfMonth(new Date()), []);
   const [month, setMonth] = useState(currentMonth);
   const query = useMyTimeEntries(userId, month);
@@ -54,8 +56,8 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
       <View style={styles.headerRow}>
         <Text style={styles.title}>Mes pointages</Text>
         <View style={styles.monthNav}>
-          <Pressable style={styles.arrow} onPress={() => goToMonth(-1)} accessibilityLabel="Mois précédent" hitSlop={6}>
-            <Ionicons name="chevron-back" size={16} color={colors.textSecondary} />
+          <Pressable style={styles.arrow} onPress={() => goToMonth(-1)} accessibilityLabel="Mois précédent" hitSlop={9}>
+            <ChevronLeft size={18} strokeWidth={2} color={c.textSecondary} />
           </Pressable>
           <Text style={styles.monthLabel}>
             {MONTHS[month.getMonth()]} {month.getFullYear()}
@@ -65,9 +67,9 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
             onPress={() => goToMonth(1)}
             disabled={isCurrentMonth}
             accessibilityLabel="Mois suivant"
-            hitSlop={6}
+            hitSlop={9}
           >
-            <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+            <ChevronRight size={18} strokeWidth={2} color={c.textSecondary} />
           </Pressable>
         </View>
       </View>
@@ -76,7 +78,7 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
         query.isError ? (
           <Text style={styles.empty}>Impossible de charger vos pointages.</Text>
         ) : (
-          <ActivityIndicator style={styles.loader} color={colors.primary} />
+          <ActivityIndicator style={styles.loader} color={c.primary} />
         )
       ) : days.length === 0 ? (
         <Text style={styles.empty}>Aucun pointage ce mois-ci.</Text>
@@ -101,18 +103,19 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
                   {day.date.toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short' })}
                 </Text>
                 {day.ongoing ? (
-                  <Text style={[styles.dayFlag, { color: colors.success }]}>En cours</Text>
+                  <Text style={[styles.dayFlag, { color: c.success.fg }]}>En cours</Text>
                 ) : day.missingClockOut ? (
-                  <Text style={[styles.dayFlag, { color: colors.danger }]}>Départ manquant</Text>
+                  <Text style={[styles.dayFlag, { color: c.danger.fg }]}>Départ manquant</Text>
                 ) : null}
                 <Text style={styles.dayTotal}>{formatWorked(day.workedMs)}</Text>
               </View>
               <View style={styles.entries}>
                 {day.entries.map((entry) => {
                   const type = TYPE_STYLES[entry.type];
+                  const Icon = type.icon;
                   return (
                     <View key={entry.id} style={styles.entry}>
-                      <Ionicons name={type.icon} size={13} color={type.color} />
+                      <Icon size={14} strokeWidth={2} color={type.tone(c)} />
                       <Text style={styles.entryTime}>{time(entry.timestamp)}</Text>
                       <Text style={styles.entryMeta}>
                         {type.label} · {SOURCE_LABELS[entry.source] ?? entry.source}
@@ -130,44 +133,44 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts, opacity }: Theme) =>
+  StyleSheet.create({
   card: {
-    marginTop: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    ...nativeShadow.sm,
+    marginTop: spacing.lg,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
   },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: fonts.displaySemiBold, fontSize: typography.sizes.md, color: colors.textPrimary },
-  monthNav: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  title: { ...typography.bodyStrong, fontFamily: fonts.bold,  color: c.text },
+  monthNav: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
   arrow: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
-  arrowDisabled: { opacity: 0.3 },
-  monthLabel: { fontSize: 13, fontWeight: '600', color: colors.textPrimary, minWidth: 104, textAlign: 'center' },
+  arrowDisabled: { opacity: opacity.disabled },
+  monthLabel: { ...typography.small, fontFamily: fonts.semibold,  color: c.text, minWidth: 104, textAlign: 'center' },
 
-  loader: { marginVertical: spacing.lg },
-  empty: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: spacing.md },
+  loader: { marginVertical: spacing.xl},
+  empty: { ...typography.small,  color: c.textSecondary, marginTop: spacing.lg},
 
   summary: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: spacing.md,
-    paddingVertical: 12,
+    marginTop: spacing.lg,
+    paddingVertical: spacing.md,
     borderRadius: radius.md,
-    backgroundColor: colors.primaryTint,
+    backgroundColor: c.primarySoft,
   },
   summaryItem: { flex: 1, alignItems: 'center' },
-  summaryValue: { fontFamily: fonts.display, fontSize: 18, color: colors.primary },
-  summaryLabel: { fontSize: 11.5, color: colors.textSecondary, marginTop: 2 },
-  summaryDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border },
+  summaryValue: { ...typography.heading, color: c.primary, fontVariant: ['tabular-nums'] },
+  summaryLabel: { ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary, marginTop: spacing.xs},
+  summaryDivider: { width: 1, alignSelf: 'stretch', backgroundColor: c.border },
 
-  day: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  dayHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dayLabel: { flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.textPrimary, textTransform: 'capitalize' },
-  dayFlag: { fontSize: 11.5, fontWeight: '700' },
-  dayTotal: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.textPrimary },
-  entries: { marginTop: 8, gap: 6 },
-  entry: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  entryTime: { fontSize: 13, fontWeight: '600', color: colors.textPrimary, fontVariant: ['tabular-nums'] },
-  entryMeta: { fontSize: 12.5, color: colors.textSecondary },
+  day: { marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border },
+  dayHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  dayLabel: { flex: 1, ...typography.small, fontFamily: fonts.bold,  color: c.text, textTransform: 'capitalize' },
+  dayFlag: { ...typography.caption, fontFamily: fonts.bold },
+  dayTotal: { ...typography.small, fontFamily: fonts.bold, color: c.text, fontVariant: ['tabular-nums'] },
+  entries: { marginTop: spacing.sm, gap: spacing.sm},
+  entry: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  entryTime: { ...typography.small, fontFamily: fonts.semibold,  color: c.text, fontVariant: ['tabular-nums'] },
+  entryMeta: { ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary },
 });

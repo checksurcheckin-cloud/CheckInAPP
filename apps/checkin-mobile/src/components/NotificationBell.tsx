@@ -1,15 +1,16 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Bell, BellDot } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
-import { colors } from '@horaires/ui-tokens';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { useNotifications } from '../services/Notifications';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
 // Cloche des en-têtes d'écran, à côté de l'avatar — même gabarit (cercle de
-// 40) pour que les deux s'alignent. La pastille compte les non-lues.
+// 44, zone tactile minimale de la charte) pour que les deux s'alignent. La pastille compte les non-lues.
 export function NotificationBell() {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<any>();
   const { unreadCount } = useNotifications();
   const label = unreadCount > 0 ? `Notifications, ${unreadCount} non lues` : 'Notifications';
@@ -20,9 +21,9 @@ export function NotificationBell() {
       style={withPressedFeedback(styles.bell)}
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={6}
+      hitSlop={4}
     >
-      <Ionicons name={unreadCount > 0 ? 'notifications' : 'notifications-outline'} size={20} color={colors.primary} />
+      {unreadCount > 0 ? <BellDot size={20} strokeWidth={2} color={c.primary} /> : <Bell size={20} strokeWidth={2} color={c.primary} />}
       {unreadCount > 0 ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
@@ -32,16 +33,17 @@ export function NotificationBell() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts }: Theme) =>
+  StyleSheet.create({
   bell: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
+    width: 44,
+    height: 44,
+    borderRadius: radius.full,
+    backgroundColor: c.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    borderWidth: 1,
+    borderColor: c.border,
   },
   badge: {
     position: 'absolute',
@@ -49,13 +51,13 @@ const styles = StyleSheet.create({
     right: -4,
     minWidth: 18,
     height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    backgroundColor: colors.danger,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radius.full,
+    backgroundColor: c.danger.fg,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colors.background,
+    borderColor: c.background,
   },
-  badgeText: { fontFamily: fonts.bodyBold, fontSize: 10, color: colors.surface },
+  badgeText: { ...typography.caption, fontFamily: fonts.bold,  color: c.onPrimary },
 });

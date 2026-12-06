@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Building2, LayoutDashboard, LogOut, ScrollText, ShieldCheck, Tablet } from 'lucide-react';
+import { Activity, Building2, LayoutDashboard, LogOut, ScrollText, Tablet } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { ROLE_LABELS } from '../lib/format';
 
@@ -18,13 +18,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">
-            <ShieldCheck size={18} />
-          </span>
-          <div>
-            <div className="brand-name">CheckInApp</div>
-            <div className="brand-sub">Console plateforme</div>
-          </div>
+          <img className="brand-logo" src="/checkin-logo-dark-bg.svg" alt="CheckIn" />
+          <div className="brand-sub">Console plateforme</div>
         </div>
         <nav className="nav">
           {NAV.map((item) => (

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { CalendarClock } from 'lucide-react';
-import { colors, gradients, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
 
 export function LoginPage() {
@@ -26,27 +25,30 @@ export function LoginPage() {
   return (
     <div style={styles.container}>
       <form style={styles.card} onSubmit={handleSubmit}>
-        <div style={styles.mark}>
-          <CalendarClock size={26} color={colors.surface} strokeWidth={2.25} />
-        </div>
+        <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
         <h1 style={styles.title}>Espace manager</h1>
         <p style={styles.subtitle}>Connectez-vous pour gérer le planning</p>
-        <input
-          style={styles.input}
-          type="email"
-          placeholder="Email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <input
-          style={styles.input}
-          type="password"
-          placeholder="Mot de passe"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <label style={styles.field}>
+          <span style={styles.label}>Email</span>
+          <input
+            style={styles.input}
+            type="email"
+            placeholder="prenom.nom@entreprise.be"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label style={styles.field}>
+          <span style={styles.label}>Mot de passe</span>
+          <input
+            style={styles.input}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
         {error ? <p style={styles.error}>{error}</p> : null}
         <button
           className="btn btn-gradient"
@@ -75,24 +77,13 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.lg,
     padding: spacing.xl,
     border: `1px solid ${colors.border}`,
-    boxShadow: shadows.sm,
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     gap: spacing.md,
   },
-  mark: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.lg,
-    background: gradients.brand,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
+  logo: { width: 160, height: 'auto', marginBottom: spacing.sm },
   title: {
-    fontFamily: "'Inter', sans-serif",
     fontSize: typography.sizes.xl,
     fontWeight: 700,
     color: colors.textPrimary,
@@ -107,18 +98,26 @@ const styles: Record<string, React.CSSProperties> = {
     marginTop: -spacing.sm,
     marginBottom: spacing.xs,
   },
+  field: { width: '100%', display: 'flex', flexDirection: 'column', gap: spacing.xs },
+  label: { fontSize: typography.sizes.md, fontWeight: 500, color: colors.textSecondary },
+  // Champ de la charte : hauteur 48, rayon sm, focus = bordure primary (index.css).
   input: {
     width: '100%',
-    padding: spacing.sm,
-    borderRadius: radius.md,
+    height: 48,
+    padding: `0 ${spacing.md - 4}px`,
+    borderRadius: radius.sm,
     border: `1px solid ${colors.border}`,
+    backgroundColor: colors.surface,
+    color: colors.textPrimary,
     fontSize: typography.sizes.md,
   },
   error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0, textAlign: 'center' },
+  // Bouton principal de la charte : hauteur 52, rayon md (12).
   button: {
     width: '100%',
-    padding: spacing.md,
-    borderRadius: radius.md,
+    height: 52,
+    marginTop: spacing.xs,
+    borderRadius: radius.lg,
     border: 'none',
     fontWeight: 600,
     fontSize: typography.sizes.md,

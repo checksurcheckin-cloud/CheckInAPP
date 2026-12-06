@@ -93,7 +93,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: typography.sizes.sm,
     fontWeight: 700,
     color: colors.textPrimary,
-    fontFamily: "'Inter', sans-serif",
+    fontFamily: typography.fontFamilyDisplay,
   },
   dayNumberToday: {
     color: colors.primary,

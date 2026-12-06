@@ -388,6 +388,7 @@ export function TeamPage() {
                       ...styles.inlineSelect,
                       color: contractLabel(u) ? colors.textPrimary : colors.warning,
                       backgroundColor: colors.surface,
+                      whiteSpace: 'nowrap',
                     }}
                     disabled={busyUserId === u.id || !canManage(u)}
                     onClick={() => setContractTarget(u)}
@@ -555,7 +556,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.md,
     border: 'none',
     backgroundColor: colors.primary,
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

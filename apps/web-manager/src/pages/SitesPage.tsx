@@ -370,7 +370,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.md,
     border: 'none',
     backgroundColor: colors.primary,
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

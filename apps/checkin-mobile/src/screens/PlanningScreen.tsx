@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Animated, FlatList, StyleSheet, RefreshControl, Pressable } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ChevronLeft, ChevronRight, CircleArrowRight, MapPin } from 'lucide-react-native';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
-import { colors, spacing } from '@horaires/ui-tokens';
 import type { Shift, Site } from '@horaires/shared-types';
 import { useAuth } from '../services/AuthService';
 import { queryKeys, useManualRefresh, useMyShifts, useRefreshOnFocus, useSites } from '../lib/queries';
-import { fonts } from '../theme';
+import { spacing, useTheme, useThemedStyles, type Theme } from '../theme';
 
 const NO_SHIFTS: Shift[] = [];
 const NO_SITES: Site[] = [];
@@ -30,7 +29,7 @@ const MONTHS = [
 ];
 // Espace entre deux cartes de la liste — aussi laissé sous le bloc du mois
 // quand l'écran amène une carte en haut.
-const LIST_GAP = 12;
+const LIST_GAP = spacing.md;
 // Distance de scroll (px) sur laquelle la grille se réduit complètement —
 // au-delà, elle reste minimisée (extrapolate: 'clamp').
 const COLLAPSE_DISTANCE = 130;
@@ -101,6 +100,8 @@ function capitalize(s: string) {
 // visible, jamais emportée par le scroll.
 export function PlanningScreen() {
   const { user } = useAuth();
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const route = useRoute<any>();
   // Depuis le cache : affiché tout de suite (hors ligne compris), rechargé
   // en arrière-plan, et à chaque `shifts:changed` (un manager publie ou
@@ -332,7 +333,7 @@ export function PlanningScreen() {
       <View style={[styles.card, isNext ? styles.cardToday : null]}>
         {isNext ? (
           <View style={styles.nextTag}>
-            <Ionicons name="arrow-forward-circle" size={13} color={colors.primary} />
+            <CircleArrowRight size={14} strokeWidth={2} color={c.primary} />
             <Text style={styles.nextTagText}>Prochain shift</Text>
           </View>
         ) : null}
@@ -344,7 +345,7 @@ export function PlanningScreen() {
           </Text>
           {mine ? (
             <View style={[styles.chip, pending ? styles.chipPending : styles.chipConfirmed]}>
-              <Text style={styles.chipText}>{STATUS_LABELS[mine.status] ?? mine.status}</Text>
+              <Text style={[styles.chipText, { color: pending ? c.warning.fg : c.success.fg }]}>{STATUS_LABELS[mine.status] ?? mine.status}</Text>
             </View>
           ) : null}
         </View>
@@ -354,7 +355,7 @@ export function PlanningScreen() {
           {new Date(item.endsAt).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' })}
         </Text>
         <View style={styles.siteRow}>
-          <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
+          <MapPin size={14} strokeWidth={2} color={c.textSecondary} />
           <Text style={styles.site}>{siteName(item.siteId)}</Text>
           {item.roleNeeded ? <Text style={styles.role}> · {item.roleNeeded}</Text> : null}
         </View>
@@ -382,12 +383,12 @@ export function PlanningScreen() {
           la partie grille (ci-dessous) se réduit. */}
       <View style={styles.calendarCard}>
         <View style={styles.calendarNav}>
-          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(-1)}>
-            <Ionicons name="chevron-back" size={18} color={colors.textSecondary} />
+          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(-1)} accessibilityRole="button" accessibilityLabel="Mois précédent">
+            <ChevronLeft size={20} strokeWidth={2} color={c.textSecondary} />
           </Pressable>
           <Text style={styles.calendarMonthLabel}>{monthLabel}</Text>
-          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(1)}>
-            <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
+          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(1)} accessibilityRole="button" accessibilityLabel="Mois suivant">
+            <ChevronRight size={20} strokeWidth={2} color={c.textSecondary} />
           </Pressable>
         </View>
 
@@ -439,7 +440,7 @@ export function PlanningScreen() {
         bounces={false}
         alwaysBounceVertical={false}
         overScrollMode="never"
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
+        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
         scrollEventThrottle={16}
         ListEmptyComponent={<Text style={styles.empty}>Aucun shift ce mois-ci.</Text>}
@@ -452,110 +453,97 @@ export function PlanningScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingTop: 28, paddingHorizontal: 24 },
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts, sizes, badge }: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background, paddingTop: spacing.xxl, paddingHorizontal: spacing.lg },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontFamily: fonts.display, fontSize: 24, color: colors.textPrimary, letterSpacing: -0.2 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md},
+  title: { ...typography.title,  color: c.text },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryTint,
+    width: sizes.touchMin,
+    height: sizes.touchMin,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
   },
-  avatarText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.primary },
+  avatarText: { ...typography.small, fontFamily: fonts.bold,  color: c.primary },
 
   calendarCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    padding: 14,
-    marginTop: 18,
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    marginTop: spacing.lg,
   },
   calendarNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  calendarArrow: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
-  calendarMonthLabel: { fontFamily: fonts.displaySemiBold, fontSize: 14.5, color: colors.textPrimary },
+  calendarArrow: { width: sizes.touchMin, height: sizes.touchMin, alignItems: 'center', justifyContent: 'center' },
+  calendarMonthLabel: { ...typography.small, fontFamily: fonts.bold,  color: c.text },
 
-  weekdayRow: { flexDirection: 'row', marginTop: 14, marginBottom: 4 },
+  weekdayRow: { flexDirection: 'row', marginTop: spacing.lg, marginBottom: spacing.xs},
   weekdayLabel: {
     width: `${100 / 7}%`,
     textAlign: 'center',
-    fontSize: 10.5,
-    color: colors.textSecondary,
-  },
+    ...typography.caption, fontFamily: fonts.medium, 
+    color: c.textSecondary },
 
   daysGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   dayCell: {
     width: `${100 / 7}%`,
     alignItems: 'center',
-    paddingVertical: 4,
-    gap: 3,
+    paddingVertical: spacing.xs,
+    gap: spacing.xs,
   },
   dayCircle: {
     width: 29,
     height: 29,
-    borderRadius: 14.5,
+    borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayCircleToday: { backgroundColor: colors.primary },
-  dayNumber: { fontSize: 13.5, color: colors.textPrimary },
-  dayNumberMuted: { color: colors.border },
-  dayNumberToday: { color: colors.surface, fontWeight: '700' },
-  dayDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: 'transparent' },
-  dayDotFilled: { backgroundColor: colors.primary },
+  dayCircleToday: { backgroundColor: c.primary },
+  dayNumber: { ...typography.small, color: c.text, fontVariant: ['tabular-nums'] },
+  dayNumberMuted: { color: c.textTertiary },
+  dayNumberToday: { color: c.onPrimary, fontFamily: fonts.bold },
+  dayDot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: 'transparent' },
+  dayDotFilled: { backgroundColor: c.primary },
 
-  listContent: { paddingTop: 4, paddingBottom: 110, gap: LIST_GAP },
+  listContent: { paddingTop: spacing.xs, paddingBottom: spacing.xxxl, gap: LIST_GAP },
   // En-tête de semaine : « S47 · 16 – 22 nov. ——— 3 shifts ».
-  weekHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  weekHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md},
   weekBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: colors.surface,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.sm,
+    backgroundColor: c.background,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
   },
-  weekBadgeCurrent: { backgroundColor: colors.primary, borderColor: colors.primary },
-  weekBadgeText: { fontFamily: fonts.displaySemiBold, fontSize: 12, color: colors.textPrimary },
-  weekBadgeTextCurrent: { color: colors.surface },
-  weekRange: { fontSize: 12.5, fontWeight: '600', color: colors.textSecondary },
-  weekLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
-  weekCount: { fontSize: 11.5, color: colors.textSecondary },
-  empty: { color: colors.textSecondary, marginTop: spacing.sm },
+  weekBadgeCurrent: { backgroundColor: c.primary, borderColor: c.primary },
+  weekBadgeText: { ...typography.caption, fontFamily: fonts.bold,  color: c.text },
+  weekBadgeTextCurrent: { color: c.onPrimary },
+  weekRange: { ...typography.caption,  color: c.textSecondary },
+  weekLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: c.border },
+  weekCount: { ...typography.caption, fontFamily: fonts.medium,  color: c.textSecondary },
+  empty: { ...typography.body, color: c.textSecondary, marginTop: spacing.sm },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    gap: 8,
-    shadowColor: '#111827',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.sm,
   },
   // Ressort du reste de la liste — même teinte que le reste de l'app pour
   // "aujourd'hui" (avatar, jour courant du calendrier ci-dessus).
-  cardToday: { backgroundColor: colors.primaryTint, borderWidth: 1.5, borderColor: colors.primary },
-  nextTag: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  nextTagText: { fontSize: 12, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.4 },
+  cardToday: { backgroundColor: c.primarySoft, borderWidth: 2, borderColor: c.primary },
+  nextTag: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs},
+  nextTagText: { ...typography.caption, fontFamily: fonts.bold,  color: c.primary, textTransform: 'uppercase' },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardDay: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, textTransform: 'capitalize' },
-  chip: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999 },
-  chipConfirmed: { backgroundColor: colors.successTint },
-  chipPending: { backgroundColor: colors.warningTint },
-  chipText: { fontSize: 11, fontWeight: '700', color: colors.textPrimary },
-  time: { fontFamily: fonts.displaySemiBold, fontSize: 21, color: colors.textPrimary, letterSpacing: -0.2 },
-  siteRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  site: { fontSize: 13, color: colors.textSecondary },
-  role: { fontSize: 13, color: colors.textSecondary },
+  cardDay: { ...typography.caption,  color: c.textSecondary, textTransform: 'capitalize' },
+  chip: { ...badge, borderRadius: radius.full },
+  chipConfirmed: { backgroundColor: c.success.bg },
+  chipPending: { backgroundColor: c.warning.bg },
+  chipText: { ...typography.caption },
+  time: { ...typography.title, color: c.text, fontVariant: ['tabular-nums'] },
+  siteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm},
+  site: { ...typography.small,  color: c.textSecondary },
+  role: { ...typography.small,  color: c.textSecondary },
 });

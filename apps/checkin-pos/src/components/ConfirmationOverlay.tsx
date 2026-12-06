@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
-import { colors, spacing, typography, radius, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, typography, radius, nativeShadow, fonts } from '@horaires/ui-tokens';
 
 type Props =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string; style?: StyleProp<ViewStyle> }
@@ -73,23 +73,23 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
     ...nativeShadow.lg,
   },
-  badgeIcon: { fontSize: 44, fontWeight: '700' },
+  badgeIcon: { fontSize: 44, fontFamily: fonts.bold },
   title: {
     fontSize: typography.sizes['2xl'],
-    fontWeight: '700',
-    color: colors.surface,
+    fontFamily: fonts.bold,
+    color: colors.onPrimary,
     textAlign: 'center',
   },
   subtitle: {
     fontSize: typography.sizes.xl,
-    fontWeight: '600',
-    color: colors.surface,
+    fontFamily: fonts.semibold,
+    color: colors.onPrimary,
     marginTop: spacing.sm,
     textAlign: 'center',
   },
   time: {
-    fontSize: typography.sizes.md,
-    color: colors.surface,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
+    color: colors.onPrimary,
     opacity: 0.9,
     marginTop: spacing.md,
     textAlign: 'center',

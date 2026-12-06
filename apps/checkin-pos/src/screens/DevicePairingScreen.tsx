@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
 import { useDeviceAuth } from '../services/DeviceAuthService';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -94,7 +94,7 @@ export function DevicePairingScreen() {
             onPress={() => submitPairing(deviceId, qrSecret)}
           >
             {isSubmitting ? (
-              <ActivityIndicator color={colors.surface} />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={styles.buttonText}>Appairer</Text>
             )}
@@ -132,12 +132,12 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: typography.sizes.xl,
-    fontWeight: '700',
+    fontFamily: fonts.bold,
     color: colors.textPrimary,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: typography.sizes.md,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.sm,
@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     height: 320,
     borderRadius: radius.lg,
     overflow: 'hidden',
-    backgroundColor: '#000',
+    backgroundColor: colors.textPrimary,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     backgroundColor: colors.surface,
-    fontSize: typography.sizes.md,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
     color: colors.textPrimary,
   },
   button: {
@@ -172,7 +172,7 @@ const styles = StyleSheet.create({
     ...nativeShadow.sm,
   },
   buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: colors.surface, fontWeight: '600', fontSize: typography.sizes.md },
+  buttonText: { color: colors.onPrimary, fontFamily: fonts.semibold, fontSize: typography.sizes.md },
   error: { color: colors.danger, textAlign: 'center', marginTop: spacing.md },
-  link: { color: colors.primary, textAlign: 'center', marginTop: spacing.lg, fontSize: typography.sizes.sm },
+  link: { color: colors.primary, textAlign: 'center', marginTop: spacing.lg, fontFamily: fonts.medium, fontSize: typography.sizes.sm },
 });

@@ -353,8 +353,8 @@ function WeekSection({ data }: { data: ManagerDashboard }) {
 type Tone = 'success' | 'warning' | 'danger' | 'neutral';
 const TONES: Record<Tone, { bg: string; fg: string }> = {
   success: { bg: colors.successTint, fg: colors.success },
-  warning: { bg: '#FEF3C7', fg: '#B45309' },
-  danger: { bg: '#FEE2E2', fg: colors.danger },
+  warning: { bg: colors.warningTint, fg: colors.warning },
+  danger: { bg: colors.dangerTint, fg: colors.danger },
   neutral: { bg: colors.primaryTint, fg: colors.primary },
 };
 
@@ -608,7 +608,7 @@ const styles: Record<string, React.CSSProperties> = {
     color: colors.success,
     whiteSpace: 'nowrap',
   },
-  gapBadgeOn: { backgroundColor: '#FEF3C7', color: '#B45309' },
+  gapBadgeOn: { backgroundColor: colors.warningTint, color: colors.warning },
   tableHead: {
     display: 'flex',
     gap: spacing.sm,

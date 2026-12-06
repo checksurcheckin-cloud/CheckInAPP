@@ -1,12 +1,11 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Alert, ScrollView, RefreshControl } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { Eye, EyeOff, LogOut } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { apiClient, useAuth } from '../services/AuthService';
 import { TimeEntryHistory } from '../components/TimeEntryHistory';
 import { queryKeys, useManualRefresh, useRefreshOnFocus } from '../lib/queries';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrateur',
@@ -21,6 +20,8 @@ function initials(firstName?: string, lastName?: string) {
 }
 
 export function ProfileScreen() {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const { user, logout } = useAuth();
   // PIN tablette (checkin-pos) — masqué par défaut, l'employé l'affiche au
   // besoin. undefined = pas encore chargé, null = aucun PIN attribué.
@@ -58,7 +59,7 @@ export function ProfileScreen() {
       style={styles.container}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}
+      refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
     >
       <Text style={styles.title}>Profil</Text>
 
@@ -92,15 +93,15 @@ export function ProfileScreen() {
             accessibilityLabel={isPinVisible ? 'Masquer le PIN' : 'Afficher le PIN'}
           >
             <Text style={styles.pinValue}>{isPinVisible ? pin : '••••'}</Text>
-            <Ionicons name={isPinVisible ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textSecondary} />
+            {isPinVisible ? <EyeOff size={20} strokeWidth={2} color={c.textSecondary} /> : <Eye size={20} strokeWidth={2} color={c.textSecondary} />}
           </Pressable>
         )}
       </View>
 
       <TimeEntryHistory userId={user?.id} />
 
-      <Pressable style={styles.logoutBtn} onPress={confirmLogout}>
-        <Ionicons name="log-out-outline" size={18} color={colors.danger} />
+      <Pressable style={({ pressed }) => [styles.logoutBtn, pressed && styles.pressed]} onPress={confirmLogout} accessibilityRole="button">
+        <LogOut size={20} strokeWidth={2} color={c.danger.fg} />
         <Text style={styles.logoutBtnText}>Se déconnecter</Text>
       </Pressable>
 
@@ -109,71 +110,69 @@ export function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingTop: 28, paddingHorizontal: 24 },
-  title: { fontFamily: fonts.display, fontSize: 24, color: colors.textPrimary, letterSpacing: -0.2 },
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts, sizes, opacity }: Theme) =>
+  StyleSheet.create({
+  container: { flex: 1, backgroundColor: c.background },
+  content: { paddingTop: spacing.xxl, paddingHorizontal: spacing.lg },
+  title: { ...typography.title,  color: c.text },
 
   card: {
-    marginTop: 24,
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    paddingVertical: 32,
+    marginTop: spacing.xl,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    paddingVertical: spacing.xxl,
     alignItems: 'center',
-    ...nativeShadow.sm,
   },
   avatar: {
     width: 72,
     height: 72,
-    borderRadius: 36,
-    backgroundColor: colors.primaryTint,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.border,
   },
-  avatarText: { fontFamily: fonts.display, fontSize: 26, color: colors.primary },
-  name: { fontFamily: fonts.displaySemiBold, fontSize: typography.sizes.lg, color: colors.textPrimary, marginTop: spacing.md },
-  email: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: 2 },
+  avatarText: { ...typography.title,  color: c.primary },
+  name: { ...typography.heading,  color: c.text, marginTop: spacing.lg},
+  email: { ...typography.small,  color: c.textSecondary, marginTop: spacing.xs},
   roleBadge: {
-    marginTop: spacing.md,
-    backgroundColor: colors.primaryTint,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    marginTop: spacing.lg,
+    backgroundColor: c.primarySoft,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     borderRadius: radius.full,
   },
-  roleBadgeText: { fontSize: 12, fontWeight: '700', color: colors.primary },
+  roleBadgeText: { ...typography.caption, fontFamily: fonts.bold,  color: c.primary },
 
   pinCard: {
-    marginTop: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+    marginTop: spacing.lg,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    ...nativeShadow.sm,
+    gap: spacing.lg,
   },
   pinText: { flex: 1 },
-  pinLabel: { fontFamily: fonts.displaySemiBold, fontSize: typography.sizes.md, color: colors.textPrimary },
-  pinHelper: { fontSize: typography.sizes.xs, color: colors.textSecondary, marginTop: 2 },
-  pinMissing: { fontSize: typography.sizes.xs, color: colors.textSecondary, maxWidth: 120, textAlign: 'right' },
-  pinReveal: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 4 },
-  pinValue: { fontFamily: fonts.display, fontSize: 22, letterSpacing: 4, color: colors.textPrimary },
+  pinLabel: { ...typography.bodyStrong, fontFamily: fonts.bold,  color: c.text },
+  pinHelper: { ...typography.small, color: c.textSecondary, marginTop: spacing.xs },
+  pinMissing: { ...typography.small, color: c.textSecondary, maxWidth: 140, textAlign: 'right' },
+  pinReveal: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: sizes.touchMin, paddingHorizontal: spacing.xs },
+  pinValue: { ...typography.title, color: c.text, letterSpacing: spacing.xs, fontVariant: ['tabular-nums'] },
 
   logoutBtn: {
-    marginTop: spacing.xl,
+    marginTop: spacing.xxl,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.danger,
+    gap: spacing.sm,
+    height: sizes.button,
+    borderWidth: 1,
+    borderColor: c.border,
     borderRadius: radius.md,
-    paddingVertical: spacing.md,
   },
-  logoutBtnText: { color: colors.danger, fontWeight: '700', fontSize: typography.sizes.md },
+  // Bouton destructif : texte rouge, pas de fond plein (BRAND.md).
+  logoutBtnText: { ...typography.bodyStrong, color: c.danger.fg },
+  pressed: { opacity: opacity.pressed },
 
   navSpacer: { height: 90 },
 });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator, Text, Animated } from 'react-native';
 import * as ScreenCapture from 'expo-screen-capture';
 import QRCode from 'react-native-qrcode-svg';
-import { colors, radius, spacing, typography, nativeShadow } from '@horaires/ui-tokens';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { CountdownRing } from './CountdownRing';
@@ -19,6 +19,8 @@ const QR_SIZE = 150;
 // interdite tant que ce composant est monté — une photo rendrait le code
 // rejouable jusqu'à son expiration.
 export function PersonalQrCode() {
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [payload, setPayload] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -63,10 +65,10 @@ export function PersonalQrCode() {
   return (
     <View style={styles.wrap}>
       <View style={styles.glow} />
-      <CountdownRing size={RING_SIZE} color={colors.primary} trackColor={colors.border}>
+      <CountdownRing size={RING_SIZE} color={c.primary} trackColor={c.border}>
         <View style={styles.card}>
           {isLoading ? (
-            <ActivityIndicator size="large" color={colors.primary} />
+            <ActivityIndicator size="large" color={c.primary} />
           ) : payload ? (
             <Animated.View style={{ opacity }}>
               <QRCode value={payload} size={QR_SIZE} />
@@ -79,24 +81,27 @@ export function PersonalQrCode() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius }: Theme) =>
+  StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
   glow: {
     position: 'absolute',
     width: RING_SIZE + 68,
     height: RING_SIZE + 68,
     borderRadius: (RING_SIZE + 68) / 2,
-    backgroundColor: colors.accentTint,
-    opacity: 0.5,
+    backgroundColor: c.primarySoft,
   },
   card: {
     width: 176,
     height: 176,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    // Toujours blanc, même en mode sombre : le QR doit rester lisible par
+    // la tablette (modules sombres sur fond clair).
+    backgroundColor: c.qrBackground,
+    borderWidth: 1,
+    borderColor: c.border,
     alignItems: 'center',
     justifyContent: 'center',
-    ...nativeShadow.lg,
   },
-  error: { color: colors.danger, marginTop: spacing.md, fontSize: typography.sizes.sm, textAlign: 'center' },
+  error: { color: c.danger.fg, marginTop: spacing.lg, ...typography.small,  textAlign: 'center' },
 });

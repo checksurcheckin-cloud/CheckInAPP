@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
+import { useThemedStyles, type Theme } from '../theme';
 
 // Durée d'affichage d'un message de confirmation ou d'erreur avant qu'il ne
 // disparaisse de lui-même.
@@ -11,6 +11,7 @@ type Props = { kind: 'success' | 'error'; message: string; onHide: () => void };
 // Le parent garde la main sur le contenu ; la bannière lui demande seulement
 // de la retirer au bout de 5 s. Un nouveau message relance le délai.
 export function ConfirmationBanner({ kind, message, onHide }: Props) {
+  const styles = useThemedStyles(makeStyles);
   useEffect(() => {
     const timer = setTimeout(onHide, AUTO_HIDE_MS);
     return () => clearTimeout(timer);
@@ -26,9 +27,10 @@ export function ConfirmationBanner({ kind, message, onHide }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { borderRadius: radius.lg, padding: spacing.md, marginBottom: spacing.md },
-  success: { backgroundColor: colors.success },
-  error: { backgroundColor: colors.danger },
-  text: { color: colors.surface, fontWeight: '600', fontSize: typography.sizes.md, textAlign: 'center' },
+const makeStyles = ({ colors: c, typography, spacing, radius }: Theme) =>
+  StyleSheet.create({
+  container: { borderRadius: radius.md, padding: spacing.lg, marginBottom: spacing.lg},
+  success: { backgroundColor: c.success.fg },
+  error: { backgroundColor: c.danger.fg },
+  text: { color: c.onPrimary, ...typography.bodyStrong,  textAlign: 'center' },
 });

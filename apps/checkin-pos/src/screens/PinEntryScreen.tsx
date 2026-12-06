@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from 'react-native';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
 import type { DeviceTimeEntryResult, KioskEmployee } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/DeviceAuthService';
@@ -196,15 +196,15 @@ const styles = StyleSheet.create({
   rightCol: { flex: 1.2, alignItems: 'center', justifyContent: 'center' },
   listCol: { flex: 1.4, alignSelf: 'stretch', justifyContent: 'center' },
   back: { alignSelf: 'flex-start' },
-  link: { color: colors.primary, fontSize: typography.sizes.md, fontWeight: '600' },
+  link: { color: colors.primary, fontSize: typography.sizes.md, fontFamily: fonts.semibold },
   title: {
     fontSize: typography.sizes['2xl'],
-    fontWeight: '700',
+    fontFamily: fonts.bold,
     color: colors.textPrimary,
     marginTop: spacing.md,
   },
-  helper: { fontSize: typography.sizes.md, color: colors.textSecondary, lineHeight: 22 },
-  error: { fontSize: typography.sizes.md, color: colors.danger, fontWeight: '600', marginTop: spacing.sm },
+  helper: { fontFamily: fonts.medium, fontSize: typography.sizes.md, color: colors.textSecondary, lineHeight: 22 },
+  error: { fontSize: typography.sizes.md, color: colors.danger, fontFamily: fonts.semibold, marginTop: spacing.sm },
   search: {
     marginTop: spacing.md,
     backgroundColor: colors.surface,
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
-    fontSize: typography.sizes.md,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
     color: colors.textPrimary,
   },
   grid: { gap: spacing.sm, paddingVertical: spacing.md },
@@ -238,8 +238,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: colors.primary, fontWeight: '700' },
-  employeeName: { flex: 1, fontSize: typography.sizes.md, fontWeight: '600', color: colors.textPrimary },
+  avatarText: { color: colors.primary, fontFamily: fonts.bold },
+  employeeName: { flex: 1, fontSize: typography.sizes.md, fontFamily: fonts.semibold, color: colors.textPrimary },
   selectedAvatar: {
     width: 64,
     height: 64,
@@ -249,6 +249,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.md,
   },
-  selectedAvatarText: { color: colors.primary, fontWeight: '700', fontSize: typography.sizes.xl },
+  selectedAvatarText: { color: colors.primary, fontFamily: fonts.bold, fontSize: typography.sizes.xl },
   spinner: { marginTop: spacing.lg },
 });

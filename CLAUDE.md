@@ -1424,6 +1424,28 @@ Cible : PME de 20-100 employés par site.
       et le GPS du téléphone restent réglés par entreprise / employé
       (décision #35), PIN et badge toujours ouverts (décision #2).
 
+## Design
+
+Avant toute modification d'UI, lis `docs/BRAND.md`.
+Toutes les valeurs de design viennent de `src/theme.ts` (`useTheme()`) — aucune couleur, taille ou espacement en dur.
+
+(Chemins relatifs à l'app mobile : `apps/checkin-mobile/docs/BRAND.md` et
+`apps/checkin-mobile/src/theme.ts`.)
+
+La charte vaut pour tout le monorepo, chaque app avec sa source de valeurs :
+- **checkin-mobile** : `src/theme.ts` (`useTheme()`, clair + sombre).
+- **web-manager** : `@horaires/ui-tokens`, redirigé par Vite vers
+  `src/theme/tokens.ts` (échelle de texte et rayons plus denses pour le
+  bureau) + variables CSS de `src/index.css` (mêmes valeurs). Sur le web,
+  `background` = fond de page (gris clair), `surface` = cartes blanches +
+  bordure. `DESIGN.md` (racine) ne vaut plus que pour la mise en page.
+- **checkin-pos** : `@horaires/ui-tokens` (`fonts` pour Manrope).
+- **platform-dashboard** : variables de `src/index.css` (barre latérale aux
+  couleurs du mode sombre de la charte).
+Logos : `apps/checkin-mobile/assets/brand/`, copiés dans `public/` des apps web
+et `assets/brand/` de checkin-pos — jamais le nom réécrit en texte à côté du
+symbole.
+
 ## Stack
 
 - Backend : NestJS + PostgreSQL + Prisma + Passport/JWT

@@ -1,10 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ActivityIndicator, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
+import { ChevronDown, ChevronUp, CircleCheck, CirclePause, MapPin, WifiOff } from 'lucide-react-native';
 import * as Location from 'expo-location';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
-import { fonts } from '../theme';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
+import { BrandLogo } from '../components/BrandLogo';
 import type { TimeEntry, TimeEntryType } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
 import { ConfirmationBanner } from '../components/ConfirmationBanner';
@@ -35,6 +35,8 @@ function initials(firstName?: string, lastName?: string) {
 
 export function ClockInScreen() {
   const { user } = useAuth();
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   // Deux méthodes indépendantes (décisions #9 et #35) : une méthode coupée
   // n'apparaît pas du tout, plutôt que d'échouer en 403 au moment de pointer.
   // GPS seul : le formulaire GPS est affiché d'emblée, sans QR.
@@ -102,12 +104,7 @@ export function ClockInScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <View style={styles.headerRow}>
-        <View style={styles.brand}>
-          <View style={styles.brandMark}>
-            <Ionicons name="checkmark" size={18} color={colors.surface} />
-          </View>
-          <Text style={styles.brandName}>Check In</Text>
-        </View>
+        <BrandLogo width={112} />
         <View style={styles.headerActions}>
           <NotificationBell />
           <ProfileButton>
@@ -122,8 +119,12 @@ export function ClockInScreen() {
 
       {statusTime ? (
         <View style={[styles.statusPill, onDuty ? styles.statusPillOn : styles.statusPillOff]}>
-          <View style={[styles.statusDot, { backgroundColor: onDuty ? colors.success : colors.textSecondary }]} />
-          <Text style={styles.statusText}>
+          {onDuty ? (
+            <CircleCheck size={14} strokeWidth={2} color={c.success.fg} />
+          ) : (
+            <CirclePause size={14} strokeWidth={2} color={c.neutral.fg} />
+          )}
+          <Text style={[styles.statusText, { color: onDuty ? c.success.fg : c.neutral.fg }]}>
             {onDuty ? `En service depuis ${statusTime}` : `Hors service depuis ${statusTime}`}
           </Text>
         </View>
@@ -142,7 +143,7 @@ export function ClockInScreen() {
         <View style={styles.hero}>
           <View style={styles.gpsHaloOuter}>
             <View style={styles.gpsHaloInner}>
-              <Ionicons name="location" size={46} color={colors.surface} />
+              <MapPin size={44} strokeWidth={2} color={c.onPrimary} />
             </View>
           </View>
           <Text style={styles.gpsOnlyTitle}>Pointer par GPS</Text>
@@ -155,8 +156,8 @@ export function ClockInScreen() {
           <PinFallbackNotice onClose={() => setShowPinFallback(false)} />
         </View>
       ) : (
-        <Pressable onPress={() => setShowPinFallback(true)} style={withPressedFeedback(styles.fallbackLink)}>
-          <Ionicons name="wifi-outline" size={14} color={colors.primary} />
+        <Pressable onPress={() => setShowPinFallback(true)} style={withPressedFeedback(styles.fallbackLink)} accessibilityRole="button">
+          <WifiOff size={16} strokeWidth={2} color={c.primary} />
           <Text style={styles.fallbackLinkText}>Pas de réseau ? Voir les alternatives</Text>
         </Pressable>
       )}
@@ -164,9 +165,13 @@ export function ClockInScreen() {
       {banner ? <ConfirmationBanner kind={banner.kind} message={banner.message} onHide={() => setBanner(null)} /> : null}
 
       {gpsEnabled && qrEnabled ? (
-        <Pressable onPress={() => setShowOtherMethods((v) => !v)} style={styles.otherMethodsToggle}>
+        <Pressable onPress={() => setShowOtherMethods((v) => !v)} style={styles.otherMethodsToggle} accessibilityRole="button">
           <Text style={styles.otherMethodsText}>Autres méthodes de pointage</Text>
-          <Ionicons name={showOtherMethods ? 'chevron-up' : 'chevron-down'} size={15} color={colors.textSecondary} />
+          {showOtherMethods ? (
+            <ChevronUp size={16} strokeWidth={2} color={c.textSecondary} />
+          ) : (
+            <ChevronDown size={16} strokeWidth={2} color={c.textSecondary} />
+          )}
         </Pressable>
       ) : null}
 
@@ -203,7 +208,7 @@ export function ClockInScreen() {
               onPress={() => submit()}
             >
               {isSubmitting ? (
-                <ActivityIndicator color={colors.surface} />
+                <ActivityIndicator color={c.onPrimary} />
               ) : (
                 <Text style={styles.gpsButtonText}>Confirmer via GPS</Text>
               )}
@@ -217,124 +222,110 @@ export function ClockInScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = ({ colors: c, typography, spacing, radius, fonts, sizes, opacity, badge }: Theme) =>
+  StyleSheet.create({
   gpsHaloOuter: {
     width: 148,
     height: 148,
-    borderRadius: 74,
-    backgroundColor: colors.primaryTint,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   gpsHaloInner: {
     width: 96,
     height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.primary,
+    borderRadius: radius.full,
+    backgroundColor: c.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    ...nativeShadow.lg,
   },
-  gpsOnlyTitle: { fontFamily: fonts.display, fontSize: 19, color: colors.textPrimary, marginTop: 20 },
-  gpsOnlyCaption: { textAlign: 'center', fontSize: 13.5, color: colors.textSecondary, marginTop: 6, paddingHorizontal: 12 },
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { paddingTop: 28, paddingHorizontal: 24, paddingBottom: spacing.xl },
+  gpsOnlyTitle: { ...typography.heading,  color: c.text, marginTop: spacing.xl},
+  gpsOnlyCaption: { textAlign: 'center', ...typography.small,  color: c.textSecondary, marginTop: spacing.sm, paddingHorizontal: spacing.md},
+  container: { flex: 1, backgroundColor: c.background },
+  content: { paddingTop: spacing.xxl, paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
 
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandMark: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brandName: { fontFamily: fonts.display, fontSize: typography.sizes.md, color: colors.textPrimary },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md},
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primaryTint,
+    width: sizes.touchMin,
+    height: sizes.touchMin,
+    borderRadius: radius.full,
+    backgroundColor: c.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.border,
   },
-  avatarText: { fontFamily: fonts.displaySemiBold, fontSize: 14, color: colors.primary },
+  avatarText: { ...typography.small, fontFamily: fonts.bold,  color: c.primary },
 
-  greeting: { fontFamily: fonts.display, fontSize: 23, color: colors.textPrimary, marginTop: 22, letterSpacing: -0.2 },
+  greeting: { ...typography.title,  color: c.text, marginTop: spacing.xl },
 
   statusPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
+    gap: spacing.xs,
     alignSelf: 'flex-start',
-    marginTop: 10,
-    paddingTop: 7,
-    paddingBottom: 7,
-    paddingLeft: 10,
-    paddingRight: 12,
+    marginTop: spacing.md,
+    ...badge,
     borderRadius: radius.full,
   },
-  statusPillOn: { backgroundColor: colors.successTint },
-  statusPillOff: { backgroundColor: colors.border },
-  statusDot: { width: 7, height: 7, borderRadius: 4 },
-  statusText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
+  statusPillOn: { backgroundColor: c.success.bg },
+  statusPillOff: { backgroundColor: c.neutral.bg },
+  statusText: { ...typography.caption, fontVariant: ['tabular-nums'] },
 
-  hero: { alignItems: 'center', marginTop: 40 },
-  caption: { textAlign: 'center', fontSize: 14, color: colors.textSecondary, marginTop: 22 },
+  hero: { alignItems: 'center', marginTop: spacing.xxxl},
+  caption: { textAlign: 'center', ...typography.small,  color: c.textSecondary, marginTop: spacing.xl},
 
-  pinNoticeWrap: { marginTop: spacing.md },
+  pinNoticeWrap: { marginTop: spacing.lg},
   fallbackLink: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    marginTop: 10,
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    minHeight: sizes.touchMin,
   },
-  fallbackLinkText: { fontSize: 13, fontWeight: '600', color: colors.primary },
+  fallbackLinkText: { ...typography.small, fontFamily: fonts.semibold,  color: c.primary },
 
   otherMethodsToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: spacing.xs,
     marginTop: spacing.xl,
-    paddingVertical: spacing.sm,
+    minHeight: sizes.touchMin,
   },
-  otherMethodsText: { fontSize: 13, fontWeight: '600', color: colors.textSecondary },
+  otherMethodsText: { ...typography.small, fontFamily: fonts.semibold,  color: c.textSecondary },
   otherMethodsPanel: {
     marginTop: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    gap: spacing.md,
-    ...nativeShadow.sm,
+    backgroundColor: c.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.lg,
   },
-  status: { fontSize: typography.sizes.sm, color: colors.textSecondary },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  status: { ...typography.small,  color: c.textSecondary },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
   actionButton: {
     flexBasis: '47%',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: c.border,
     borderRadius: radius.md,
-    paddingVertical: spacing.md,
+    height: sizes.button,
     alignItems: 'center',
-    backgroundColor: colors.background,
+    justifyContent: 'center',
+    backgroundColor: c.background,
   },
-  actionButtonSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  actionText: { color: colors.textPrimary, fontWeight: '600' },
-  actionTextSelected: { color: colors.surface },
+  actionButtonSelected: { backgroundColor: c.primary, borderColor: c.primary },
+  actionText: { ...typography.bodyStrong, color: c.text },
+  actionTextSelected: { color: c.onPrimary },
   gpsButton: {
-    backgroundColor: colors.primary,
+    backgroundColor: c.primary,
     borderRadius: radius.md,
-    paddingVertical: spacing.md,
+    height: sizes.button,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  gpsButtonDisabled: { opacity: 0.5 },
-  gpsButtonText: { color: colors.surface, fontWeight: '600', fontSize: typography.sizes.md },
+  gpsButtonDisabled: { opacity: opacity.disabled },
+  gpsButtonText: { color: c.onPrimary, ...typography.bodyStrong },
 
   navSpacer: { height: 90 },
 });

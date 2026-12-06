@@ -50,7 +50,7 @@ const CATALOG_UNIT: Record<PayCodeUnit, string> = { hours: 'heures', days: 'jour
 const CONFIDENCE: Record<PayCodeConfidence, { label: string; bg: string; fg: string }> = {
   high: { label: 'Sûr', bg: colors.successTint, fg: colors.success },
   medium: { label: 'Probable', bg: colors.primaryTint, fg: colors.primary },
-  low: { label: 'À vérifier', bg: '#FEF3C7', fg: '#B45309' },
+  low: { label: 'À vérifier', bg: colors.warningTint, fg: colors.warning },
   none: { label: 'Non trouvé', bg: colors.background, fg: colors.textSecondary },
 };
 
@@ -493,7 +493,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   aiTitle: { color: colors.textPrimary, fontSize: typography.sizes.md },
   aiText: { margin: '2px 0 0', fontSize: typography.sizes.sm, color: colors.textSecondary, lineHeight: 1.45 },
-  aiOff: { margin: '4px 0 0', fontSize: typography.sizes.sm, color: '#B45309', fontWeight: 600 },
+  aiOff: { margin: '4px 0 0', fontSize: typography.sizes.sm, color: colors.warning, fontWeight: 600 },
   section: { marginTop: spacing.lg },
   sectionTitle: { fontSize: typography.sizes.lg, fontWeight: 700, color: colors.textPrimary, margin: 0 },
   hint: { fontSize: typography.sizes.sm, color: colors.textSecondary, margin: `2px 0 ${spacing.sm}px` },
@@ -524,7 +524,7 @@ const styles: Record<string, React.CSSProperties> = {
     paddingTop: spacing.xs,
     borderTop: `1px dashed ${colors.border}`,
   },
-  rowToCheck: { backgroundColor: '#FFFBEB' },
+  rowToCheck: { backgroundColor: colors.warningTint },
   codeLine: { display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
   code: {
     fontSize: typography.sizes.xs,
@@ -573,7 +573,7 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     padding: 0,
   },
-  reason: { display: 'block', fontSize: typography.sizes.xs, color: '#92400E', marginTop: 4, fontStyle: 'italic' },
+  reason: { display: 'block', fontSize: typography.sizes.xs, color: colors.warning, marginTop: 4, fontStyle: 'italic' },
   colCode: { width: 120, flexShrink: 0 },
   colLabel: { flex: 1.2, minWidth: 150 },
   colUnit: { width: 130, flexShrink: 0 },
@@ -609,7 +609,7 @@ const styles: Record<string, React.CSSProperties> = {
     boxShadow: shadows.md,
   },
   saveText: { flex: 1, fontSize: typography.sizes.sm, fontWeight: 600, color: colors.textPrimary },
-  verify: { display: 'flex', alignItems: 'center', gap: 6, fontSize: typography.sizes.sm, fontWeight: 600, color: '#92400E' },
+  verify: { display: 'flex', alignItems: 'center', gap: 6, fontSize: typography.sizes.sm, fontWeight: 600, color: colors.warning },
   primaryButton: {
     display: 'flex',
     alignItems: 'center',
@@ -617,7 +617,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: `${spacing.sm}px ${spacing.md}px`,
     borderRadius: radius.md,
     border: 'none',
-    color: colors.surface,
+    color: colors.onPrimary,
     fontWeight: 600,
     cursor: 'pointer',
   },

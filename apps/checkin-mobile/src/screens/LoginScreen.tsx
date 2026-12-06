@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
-import { nativeShadow } from '@horaires/ui-tokens';
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useAuth } from '../services/AuthService';
-import { withPressedFeedback } from '../lib/pressedStyle';
+import { BrandLogo } from '../components/BrandLogo';
+import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 export function LoginScreen() {
   const { login } = useAuth();
+  const { colors: c } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [focused, setFocused] = useState<'email' | 'password' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const disabled = isSubmitting || !email || !password;
 
   const handleSubmit = async () => {
     setError(null);
@@ -17,68 +21,86 @@ export function LoginScreen() {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de connexion');
+      setError(err instanceof Error ? err.message : 'Connexion impossible. Vérifiez votre email et votre mot de passe.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.logo}>
+        <BrandLogo width={180} />
+      </View>
       <Text style={styles.title}>Connexion</Text>
 
+      <Text style={styles.label}>Email</Text>
       <TextInput
-        style={styles.input}
-        placeholder="Email"
+        style={[styles.input, focused === 'email' && styles.inputFocused]}
+        placeholder="prenom.nom@entreprise.be"
+        placeholderTextColor={c.textTertiary}
         autoCapitalize="none"
         keyboardType="email-address"
+        autoComplete="email"
         value={email}
         onChangeText={setEmail}
+        onFocus={() => setFocused('email')}
+        onBlur={() => setFocused(null)}
       />
+      <Text style={styles.label}>Mot de passe</Text>
       <TextInput
-        style={styles.input}
-        placeholder="Mot de passe"
+        style={[styles.input, focused === 'password' && styles.inputFocused]}
+        placeholderTextColor={c.textTertiary}
         secureTextEntry
+        autoComplete="password"
         value={password}
         onChangeText={setPassword}
+        onFocus={() => setFocused('password')}
+        onBlur={() => setFocused(null)}
       />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       <Pressable
-        style={withPressedFeedback(styles.button)}
+        style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, disabled && styles.buttonDisabled]}
         onPress={handleSubmit}
-        disabled={isSubmitting || !email || !password}
+        disabled={disabled}
+        accessibilityRole="button"
       >
-        {isSubmitting ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>Se connecter</Text>
-        )}
+        {isSubmitting ? <ActivityIndicator color={c.onPrimary} /> : <Text style={styles.buttonText}>Se connecter</Text>}
       </Pressable>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: 'center', padding: 24 },
-  title: { fontSize: 24, fontWeight: '600', marginBottom: 24, textAlign: 'center' },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d0d0d0',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  error: { color: '#c62828', marginBottom: 12, textAlign: 'center' },
-  button: {
-    backgroundColor: '#1f6feb',
-    borderRadius: 8,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 8,
-    ...nativeShadow.sm,
-  },
-  buttonText: { color: '#fff', fontWeight: '600' },
-});
+const makeStyles = ({ colors: c, typography, spacing, radius, sizes, opacity }: Theme) =>
+  StyleSheet.create({
+    container: { flex: 1, justifyContent: 'center', paddingHorizontal: spacing.lg, backgroundColor: c.background },
+    logo: { alignItems: 'center', marginBottom: spacing.xxl },
+    title: { ...typography.title, color: c.text, marginBottom: spacing.xl },
+    label: { ...typography.small, color: c.textSecondary, marginBottom: spacing.xs },
+    input: {
+      ...typography.body,
+      height: sizes.input,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radius.sm,
+      paddingHorizontal: spacing.md,
+      marginBottom: spacing.lg,
+      color: c.text,
+      backgroundColor: c.background,
+    },
+    inputFocused: { borderWidth: 2, borderColor: c.primary, paddingHorizontal: spacing.md - 1 },
+    error: { ...typography.small, color: c.danger.fg, marginBottom: spacing.lg },
+    button: {
+      height: sizes.button,
+      borderRadius: radius.md,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: spacing.sm,
+    },
+    buttonPressed: { backgroundColor: c.primaryPressed },
+    buttonDisabled: { opacity: opacity.disabled },
+    buttonText: { ...typography.bodyStrong, color: c.onPrimary },
+  });

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography, nativeShadow } from '@horaires/ui-tokens';
+import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
 import { useDeviceAuth } from '../services/DeviceAuthService';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -41,9 +41,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     ...nativeShadow.md,
   },
-  title: { fontSize: typography.sizes.xl, fontWeight: '700', color: colors.textPrimary, textAlign: 'center' },
+  title: { fontSize: typography.sizes.xl, fontFamily: fonts.bold, color: colors.textPrimary, textAlign: 'center' },
   subtitle: {
-    fontSize: typography.sizes.md,
+    fontFamily: fonts.medium, fontSize: typography.sizes.md,
     color: colors.textSecondary,
     textAlign: 'center',
     marginTop: spacing.sm,
@@ -56,5 +56,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     ...nativeShadow.sm,
   },
-  buttonText: { color: colors.surface, fontWeight: '600', fontSize: typography.sizes.md },
+  buttonText: { color: colors.onPrimary, fontFamily: fonts.semibold, fontSize: typography.sizes.md },
 });

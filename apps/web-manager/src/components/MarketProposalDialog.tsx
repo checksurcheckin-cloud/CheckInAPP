@@ -265,7 +265,7 @@ const styles: Record<string, React.CSSProperties> = {
     animation: 'scale-in 0.15s ease',
   },
   title: {
-    fontFamily: "'Sora', sans-serif",
+    fontFamily: "'Inter', sans-serif",
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,

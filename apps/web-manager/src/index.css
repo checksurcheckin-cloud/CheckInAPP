@@ -1,29 +1,34 @@
+/* Valeurs de DESIGN.md (mêmes que src/theme/tokens.ts) : base monochrome,
+   bordures de 1 px, ombres quasi absentes, la couleur réservée au sens. */
 :root {
-  --color-primary: #4f46e5;
-  --color-primary-dark: #4338ca;
-  --color-primary-tint: #eef2ff;
-  --color-accent: #9333ea;
+  --color-primary: #5e6ad2;
+  --color-primary-dark: #4f5bc4;
+  --color-primary-tint: #eef0fb;
   --color-success: #16a34a;
-  --color-warning: #f59e0b;
+  --color-warning: #d97706;
   --color-danger: #dc2626;
-  --color-background: #f8fafc;
+  --color-background: #fbfbfa;
   --color-surface: #ffffff;
-  --color-text-primary: #0f172a;
-  --color-text-secondary: #64748b;
-  --color-border: #e2e8f0;
+  --color-subtle: #f4f4f2;
+  --color-hover: #eeeeec;
+  --color-text-primary: #111111;
+  --color-text-secondary: #5f5f5b;
+  --color-text-muted: #9a9a95;
+  --color-border: #e6e6e3;
+  --color-border-strong: #d1d1cd;
+  --color-action: #111111;
+  --focus-ring: rgba(94, 106, 210, 0.4);
 
-  --gradient-brand: linear-gradient(135deg, #4f46e5 0%, #9333ea 100%);
-  --gradient-brand-hover: linear-gradient(135deg, #4338ca 0%, #7e22ce 100%);
-
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
-  --shadow-md: 0 4px 12px rgba(16, 24, 40, 0.08);
-  --shadow-lg: 0 16px 32px rgba(16, 24, 40, 0.14);
-  --shadow-glow: 0 8px 24px rgba(79, 70, 229, 0.28);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
 
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-lg: 12px;
   --radius-full: 9999px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
 *,
@@ -42,7 +47,11 @@ body {
   margin: 0;
   background-color: var(--color-background);
   color: var(--color-text-primary);
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  /* Heures, totaux et colonnes toujours alignés (DESIGN.md §3). */
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -50,19 +59,21 @@ body {
 h1,
 h2,
 h3 {
-  font-family: 'Sora', 'Segoe UI', system-ui, sans-serif;
-  letter-spacing: -0.01em;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font-family: inherit;
 }
 
 button {
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease,
-    opacity 0.15s ease, transform 0.1s ease;
+  transition: background-color 120ms var(--ease), border-color 120ms var(--ease), box-shadow 120ms var(--ease),
+    color 120ms var(--ease), opacity 120ms var(--ease);
 }
 
 button:disabled {
@@ -70,8 +81,7 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Anneau de focus cohérent au clavier, sans halo permanent à la souris —
-   c'est le détail qui fait "app soignée" plutôt que "formulaire brut". */
+/* Anneau de focus au clavier seulement. */
 :focus {
   outline: none;
 }
@@ -84,53 +94,45 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   outline: none;
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-primary-tint);
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px var(--focus-ring);
 }
 
-/* ---- Boutons : classes utilitaires réutilisables (styles inline pour les
-   couleurs/tailles ponctuelles, classes ici pour ce qu'inline ne sait pas
-   faire — hover, active, focus). ---- */
+/* ---- Boutons : couleurs et tailles en style inline, ici ce que l'inline ne
+   sait pas faire (survol, appui). Survol par le fond, sans ombre ni zoom. ---- */
 .btn {
   cursor: pointer;
 }
 .btn:not(:disabled):hover {
   filter: brightness(0.97);
-  box-shadow: var(--shadow-sm);
-}
-.btn:not(:disabled):active {
-  transform: scale(0.97);
 }
 .btn-icon:not(:disabled):hover {
-  background-color: var(--color-background);
+  background-color: var(--color-hover) !important;
 }
 
-/* ---- Accents en dégradé — réservés au logo et aux CTA principaux, pour
-   ne pas diluer l'effet en le mettant partout. ---- */
+/* Action primaire : aplat noir (DESIGN.md « Primaire »), plus de dégradé. Le
+   nom de classe est gardé pour ne toucher à aucun composant. */
 .gradient-text {
-  background: var(--gradient-brand);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-text-primary);
 }
 .btn-gradient {
-  background: var(--gradient-brand) !important;
-  border: none !important;
+  background: var(--color-action) !important;
+  border: 1px solid var(--color-action) !important;
   color: #fff !important;
+  box-shadow: none !important;
 }
 .btn-gradient:not(:disabled):hover {
-  background: var(--gradient-brand-hover) !important;
-  box-shadow: var(--shadow-glow);
+  background: #2a2a2a !important;
   filter: none;
 }
 
-/* ---- Cartes : légère élévation au survol, cohérente sur toute l'app. ---- */
+/* ---- Cartes cliquables : la bordure se renforce, sans soulèvement. ---- */
 .card-hover {
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
+  transition: border-color 120ms var(--ease), background-color 120ms var(--ease);
 }
 .card-hover:hover {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
+  border-color: var(--color-border-strong) !important;
+  background-color: var(--color-surface);
 }
 
 /* Petit pouls sur le point "présent" — lecture instantanée de "en direct". */
@@ -156,21 +158,24 @@ textarea:focus-visible {
   }
 }
 
-/* ---- Liens de navigation ---- */
+/* ---- Navigation latérale : survol discret, l'élément actif en fond gris. ---- */
 .nav-link:hover {
-  background-color: var(--color-background);
+  background-color: var(--color-hover);
+  color: var(--color-text-primary) !important;
 }
 
-/* ---- Tableaux ---- */
+/* ---- Tableaux : en-tête gris clair, survol sans zébrage. ---- */
+.data-table th {
+  background-color: var(--color-subtle);
+}
 .data-table tbody tr {
-  transition: background-color 0.1s ease;
+  transition: background-color 120ms var(--ease);
 }
 .data-table tbody tr:hover {
-  background-color: var(--color-background);
+  background-color: var(--color-hover);
 }
 
-/* ---- Petites animations d'apparition pour les dialogs (fondu + zoom léger,
-   plus agréable qu'un pop-in brut). ---- */
+/* ---- Apparition des dialogs : fondu + léger glissement. ---- */
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -179,17 +184,25 @@ textarea:focus-visible {
 @keyframes scale-in {
   from {
     opacity: 0;
-    transform: scale(0.96) translateY(4px);
+    transform: scale(0.98) translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
   }
 }
 
-/* Scrollbar discrète — cohérente avec le reste de l'interface */
+/* Scrollbar discrète */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--color-border-strong);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-track {

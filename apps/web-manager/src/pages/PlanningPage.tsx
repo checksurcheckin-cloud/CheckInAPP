@@ -1073,7 +1073,7 @@ function paletteStyle(palette: { bg: string; text: string }): React.CSSPropertie
 
 const styles: Record<string, React.CSSProperties> = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
-  title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, margin: 0, fontFamily: "'Sora', sans-serif" },
+  title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, margin: 0, fontFamily: "'Inter', sans-serif" },
   headerRight: { display: 'flex', alignItems: 'center', gap: spacing.md },
   viewToggle: {
     display: 'flex',
@@ -1314,7 +1314,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   needsHint: { fontSize: typography.sizes.xs, color: colors.textSecondary },
   weekday: { fontSize: typography.sizes.xs, color: colors.textSecondary, textTransform: 'uppercase' },
-  dayNumber: { fontSize: typography.sizes.md, fontWeight: 700, color: colors.textPrimary, fontFamily: "'Sora', sans-serif" },
+  dayNumber: { fontSize: typography.sizes.md, fontWeight: 700, color: colors.textPrimary, fontFamily: "'Inter', sans-serif" },
   poolLabelCell: {
     display: 'flex',
     alignItems: 'center',

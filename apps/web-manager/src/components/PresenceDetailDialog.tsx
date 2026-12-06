@@ -129,7 +129,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: spacing.lg },
   title: {
-    fontFamily: "'Sora', sans-serif",
+    fontFamily: "'Inter', sans-serif",
     fontSize: typography.sizes.lg,
     fontWeight: 700,
     color: colors.textPrimary,

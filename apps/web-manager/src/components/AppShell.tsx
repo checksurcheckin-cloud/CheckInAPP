@@ -17,7 +17,7 @@ import {
   Receipt,
   ClipboardCheck,
 } from 'lucide-react';
-import { colors, gradients, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
+import { colors, gradients, spacing, radius, typography } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
 import { useSiteScope } from '../lib/queries';
 import { clockingSites } from '../lib/siteScope';
@@ -151,7 +151,8 @@ const styles: Record<string, React.CSSProperties> = {
   root: { display: 'flex', height: '100vh', backgroundColor: colors.background },
   sidebar: {
     flexShrink: 0,
-    backgroundColor: colors.surface,
+    // bg-subtle de DESIGN.md (pas de jeton partagé pour ce gris).
+    backgroundColor: '#F4F4F2',
     borderRight: `1px solid ${colors.border}`,
     display: 'flex',
     flexDirection: 'column',
@@ -175,9 +176,9 @@ const styles: Record<string, React.CSSProperties> = {
     flexShrink: 0,
   },
   brand: {
-    fontFamily: "'Sora', sans-serif",
-    fontSize: typography.sizes.xl,
-    fontWeight: 800,
+    fontFamily: "'Inter', sans-serif",
+    fontSize: typography.sizes.lg,
+    fontWeight: 600,
     letterSpacing: '-0.02em',
   },
   nav: { display: 'flex', flexDirection: 'column', gap: spacing.xs, flex: 1 },
@@ -193,7 +194,8 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 500,
     whiteSpace: 'nowrap',
   },
-  navLinkActive: { backgroundColor: colors.primary, color: colors.surface, fontWeight: 600, boxShadow: shadows.sm },
+  // Actif = fond bg-hover + texte principal, pas de couleur vive (DESIGN.md).
+  navLinkActive: { backgroundColor: '#EEEEEC', color: colors.textPrimary, fontWeight: 600 },
   navLinkCollapsed: { justifyContent: 'center', paddingLeft: spacing.xs, paddingRight: spacing.xs },
   collapseButton: {
     display: 'flex',

@@ -67,7 +67,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: `radial-gradient(circle at 20% 20%, ${colors.primaryTint} 0%, ${colors.background} 55%)`,
+    background: colors.background,
   },
   card: {
     width: 360,
@@ -75,7 +75,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: radius.lg,
     padding: spacing.xl,
     border: `1px solid ${colors.border}`,
-    boxShadow: shadows.lg,
+    boxShadow: shadows.sm,
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
@@ -92,7 +92,7 @@ const styles: Record<string, React.CSSProperties> = {
     marginBottom: spacing.xs,
   },
   title: {
-    fontFamily: "'Sora', sans-serif",
+    fontFamily: "'Inter', sans-serif",
     fontSize: typography.sizes.xl,
     fontWeight: 700,
     color: colors.textPrimary,

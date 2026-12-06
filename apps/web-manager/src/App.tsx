@@ -17,6 +17,7 @@ import { SitesPage } from './pages/SitesPage'; // gestion des lieux de travail (
 import { NeedsPage } from './pages/NeedsPage';
 import { AbsencesPage } from './pages/AbsencesPage'; // maladies, congés (décision #42)
 import { PayCodesPage } from './pages/PayCodesPage'; // codes de paie (admin, décision #43)
+import { DevicesPage } from './pages/DevicesPage'; // tablettes de pointage et appairage
 import { PrestationsPage } from './pages/PrestationsPage'; // prestations validées (décision #44) // besoins journaliers en personnel (admin)
 
 /**
@@ -74,6 +75,7 @@ function RootRoutes() {
         <Route path="/team" element={<TeamPage />} />
         <Route path="/absences" element={<AbsencesPage />} />
         <Route path="/prestations" element={<PrestationsPage />} />
+        <Route path="/devices" element={<DevicesPage />} />
         {/* Admin uniquement (décision #37) — un manager qui tape l'URL
             retombe sur l'accueil. */}
         {user.role === 'admin' ? (

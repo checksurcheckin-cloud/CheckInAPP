@@ -594,6 +594,23 @@ export interface DeviceAuthResponse {
   deviceLabel: string;
 }
 
+// ---- Tablettes de pointage, vues du web-manager (GET /site-devices) ----
+// Jamais de qrSecret dans la liste.
+export interface SiteDevice {
+  id: string;
+  siteId: string;
+  deviceLabel: string;
+  qrRotatedAt: string;
+  lastSeenAt: string | null;
+}
+
+// POST /site-devices et POST /site-devices/:id/rotate-secret : seul moment où
+// le secret est renvoyé, pour afficher le QR d'appairage
+// (JSON `{ deviceId, qrSecret }`, lu par checkin-pos).
+export interface SiteDeviceWithSecret extends SiteDevice {
+  qrSecret: string;
+}
+
 // ---- checkin-pos : annuaire du kiosk (GET /site-devices/employees) — l'employé
 // choisit son nom puis tape son PIN, comme un login classique ----
 export interface KioskEmployee {

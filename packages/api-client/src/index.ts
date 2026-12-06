@@ -50,6 +50,8 @@ import type {
   ShiftStatus,
   SiteStaffingNeeds,
   StaffingNeedLine,
+  SiteDevice,
+  SiteDeviceWithSecret,
 } from '@horaires/shared-types';
 
 export { connectRealtime } from './realtime';
@@ -184,6 +186,20 @@ export class ApiClient {
   // Annuaire du kiosk : l'employé choisit son nom avant de taper son PIN.
   getKioskEmployees() {
     return this.request<KioskEmployee[]>('GET', '/site-devices/employees');
+  }
+
+  // ---- Tablettes de pointage (web-manager, admin/manager) ----
+  getSiteDevices(siteId?: string) {
+    const query = siteId ? `?siteId=${encodeURIComponent(siteId)}` : '';
+    return this.request<SiteDevice[]>('GET', `/site-devices${query}`);
+  }
+
+  createSiteDevice(siteId: string, deviceLabel: string) {
+    return this.request<SiteDeviceWithSecret>('POST', '/site-devices', { siteId, deviceLabel });
+  }
+
+  rotateSiteDeviceSecret(id: string) {
+    return this.request<SiteDeviceWithSecret>('POST', `/site-devices/${id}/rotate-secret`);
   }
 
   clockInWithPin(userId: string, pin: string) {

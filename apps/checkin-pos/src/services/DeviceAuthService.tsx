@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useState,
   useCallback,
+  useRef,
 } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { ApiClient, ApiError } from '@horaires/api-client';
@@ -17,9 +18,15 @@ const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // token device valide 12h, on r
 // donc on garde une copie en mémoire mise à jour par le DeviceAuthProvider.
 let currentDeviceToken: string | null = null;
 
+// Réponse 401 sur un appel de la tablette (code d'appairage changé depuis le
+// web-manager, jeton refusé) : le fournisseur ré-authentifie aussitôt, ce qui
+// ramène à l'écran d'appairage si le secret n'est plus valable.
+let handleUnauthorized: (() => void) | null = null;
+
 export const apiClient = new ApiClient({
   baseUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000',
   getAccessToken: () => currentDeviceToken,
+  onUnauthorized: () => handleUnauthorized?.(),
 });
 
 interface DeviceSession {
@@ -124,6 +131,21 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
       void refreshOrHandleFailure(credentials.deviceId, credentials.qrSecret);
     }, REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
+  }, [credentials, refreshOrHandleFailure]);
+
+  // Un seul ré-essai à la fois ; sans identifiants (déjà dé-appairée), rien.
+  const refreshing = useRef(false);
+  useEffect(() => {
+    handleUnauthorized = () => {
+      if (!credentials || refreshing.current) return;
+      refreshing.current = true;
+      void refreshOrHandleFailure(credentials.deviceId, credentials.qrSecret).finally(() => {
+        refreshing.current = false;
+      });
+    };
+    return () => {
+      handleUnauthorized = null;
+    };
   }, [credentials, refreshOrHandleFailure]);
 
   const retry = useCallback(async () => {

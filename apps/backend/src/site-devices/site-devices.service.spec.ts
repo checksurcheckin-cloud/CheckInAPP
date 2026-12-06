@@ -66,7 +66,19 @@ describe('SiteDevicesService', () => {
     expect(prisma.site.findFirst).toHaveBeenCalledWith({
       where: { id: 'site-a', companyId: 'company-a' },
     });
-    expect(prisma.siteDevice.findMany).toHaveBeenCalledWith({ where: { siteId: 'site-a' } });
+    expect(prisma.siteDevice.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { siteId: 'site-a' } }),
+    );
+  });
+
+  it('never returns the qrSecret in findAll()', async () => {
+    prisma.siteDevice.findMany.mockResolvedValue([]);
+
+    await service.findAll('company-a');
+
+    const args = prisma.siteDevice.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ site: { companyId: 'company-a' } });
+    expect(args.select.qrSecret).toBeUndefined();
   });
 
   it('blocks rotateSecret() on a device belonging to another company', async () => {

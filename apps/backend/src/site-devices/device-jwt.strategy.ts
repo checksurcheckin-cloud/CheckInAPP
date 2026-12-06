@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
@@ -8,6 +8,7 @@ interface DeviceJwtPayload {
   siteId: string;
   companyId: string;
   type: 'device';
+  iat?: number;
 }
 
 // Une tablette interroge l'API en continu : on ne note sa présence qu'une
@@ -27,6 +28,15 @@ export class DeviceJwtStrategy extends PassportStrategy(Strategy, 'device-jwt') 
   }
 
   async validate(payload: DeviceJwtPayload) {
+    // Jeton émis avant le dernier changement de code d'appairage (ou tablette
+    // supprimée) : refusé, la tablette doit être ré-appairée.
+    const device = await this.prisma.siteDevice.findUnique({
+      where: { id: payload.deviceId },
+      select: { qrRotatedAt: true },
+    });
+    if (!device || (payload.iat != null && payload.iat < Math.floor(device.qrRotatedAt.getTime() / 1000))) {
+      throw new UnauthorizedException('Terminal à ré-appairer');
+    }
     this.touchLastSeen(payload.deviceId);
     return { deviceId: payload.deviceId, siteId: payload.siteId, companyId: payload.companyId };
   }

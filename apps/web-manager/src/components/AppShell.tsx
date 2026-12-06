@@ -9,6 +9,7 @@ import {
   Settings,
   MapPin,
   ChevronLeft,
+  Tablet,
   ChevronRight,
   ClipboardList,
   LayoutDashboard,
@@ -40,6 +41,8 @@ const NAV_ITEMS = [
   { to: '/team', label: 'Équipe', icon: Users },
   { to: '/absences', label: 'Absences', icon: CalendarOff },
   { to: '/prestations', label: 'Prestations', icon: ClipboardCheck },
+  // Appairage des tablettes : admin et managers (décision #37).
+  { to: '/devices', label: 'Tablettes', icon: Tablet },
   // Réservés à l'admin (décision #37) : un manager ne crée ni ne modifie de
   // site, et ne touche pas aux réglages de l'entreprise.
   { to: '/needs', label: 'Besoins', icon: ClipboardList, adminOnly: true },

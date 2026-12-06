@@ -17,6 +17,7 @@
     "@horaires/ui-tokens": "workspace:*",
     "@tanstack/react-query": "^5.107.1",
     "lucide-react": "^0.469.0",
+    "qrcode.react": "^4",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-router-dom": "^6.28.0"

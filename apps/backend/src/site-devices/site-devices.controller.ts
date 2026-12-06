@@ -45,8 +45,11 @@ export class SiteDevicesController {
     return this.siteDevicesService.listEmployees(device);
   }
 
+  // Admin/manager seulement : un employé n'a rien à faire de la liste des
+  // tablettes. Lecture libre entre magasins, comme le planning (décision #36).
   @Get()
-  @UseGuards(JwtAuthGuard, TenantScopeGuard)
+  @UseGuards(JwtAuthGuard, TenantScopeGuard, RolesGuard)
+  @Roles('admin', 'manager')
   findAll(@CurrentUser() user: AuthenticatedUser, @Query() query: FindSiteDevicesQueryDto) {
     return this.siteDevicesService.findAll(user.companyId, query.siteId);
   }

@@ -24,6 +24,7 @@ export const queryKeys = {
   compliancePreview: (shiftId: string, userIds: string[]) =>
     ['compliance', 'preview', shiftId, [...userIds].sort().join(',')] as const,
   dashboard: ['dashboard'] as const,
+  siteDevices: ['site-devices'] as const,
   absences: ['absences'] as const,
   payCodes: ['pay-codes'] as const,
   workEntries: ['work-entries'] as const,
@@ -35,6 +36,16 @@ export const queryKeys = {
   resolvedStaffingNeeds: (siteId: string, from: string, to: string) =>
     ['staffing-needs', 'resolved', siteId, from, to] as const,
 };
+
+// Tablettes de pointage de toute l'entreprise (jamais leur secret). Pas de
+// signal temps réel : rechargées chaque minute pour l'état en ligne.
+export function useSiteDevices() {
+  return useQuery({
+    queryKey: queryKeys.siteDevices,
+    queryFn: () => apiClient.getSiteDevices(),
+    refetchInterval: 60_000,
+  });
+}
 
 // Magasins de l'entreprise + périmètre du manager connecté (décision #36).
 export function useSiteScope() {

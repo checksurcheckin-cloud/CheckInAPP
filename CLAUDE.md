@@ -1424,6 +1424,25 @@ Cible : PME de 20-100 employés par site.
       et le GPS du téléphone restent réglés par entreprise / employé
       (décision #35), PIN et badge toujours ouverts (décision #2).
 
+48. **Tablettes de pointage gérées dans web-manager** (page **Tablettes**,
+    `/devices`, `DevicesPage`, admin + managers dans leur périmètre, décision
+    #36). Ajouter une tablette (nom + magasin, `POST /site-devices`) affiche
+    son QR d'appairage (`{ deviceId, qrSecret }`, lu par `DevicePairingScreen`
+    de checkin-pos) et la saisie manuelle de secours ; « Nouveau code »
+    (`POST /site-devices/:id/rotate-secret`) en génère un autre.
+    - **Le `qrSecret` n'est renvoyé qu'à la création et au changement de
+      code**, jamais par `GET /site-devices` (qui est en plus réservé
+      admin/manager — avant, n'importe quel compte connecté, employé compris,
+      lisait les secrets de toutes les tablettes). Perdu = nouveau code.
+    - **Changer le code déconnecte la tablette tout de suite** :
+      `DeviceJwtStrategy` refuse un jeton émis avant `qrRotatedAt` (et celui
+      d'une tablette supprimée), `lastSeenAt` repasse à `null`, et checkin-pos
+      ré-authentifie au premier 401 (`onUnauthorized`), ce qui la renvoie à
+      l'écran d'appairage. Pour une tablette perdue, volée ou remplacée.
+    - État « En ligne » = activité dans les 10 dernières minutes (comme la
+      console plateforme), liste rechargée chaque minute (pas de signal temps
+      réel). Pas de suppression : les pointages référencent la tablette.
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

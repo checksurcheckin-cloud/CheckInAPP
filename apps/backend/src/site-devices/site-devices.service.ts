@@ -8,6 +8,15 @@ import { AuthenticateDeviceDto } from './dto/authenticate-device.dto';
 import { EnrollBadgeDto } from './dto/enroll-badge.dto';
 import { AuthenticatedDevice } from './current-device.decorator';
 
+// Ce qu'un manager voit d'une tablette, sans son qrSecret.
+const PUBLIC_DEVICE_FIELDS = {
+  id: true,
+  siteId: true,
+  deviceLabel: true,
+  qrRotatedAt: true,
+  lastSeenAt: true,
+} as const;
+
 interface DeviceJwtPayload {
   deviceId: string;
   siteId: string;
@@ -23,25 +32,42 @@ export class SiteDevicesService {
     private readonly usersService: UsersService,
   ) {}
 
+  // Seuls la création et le changement de code renvoient le qrSecret : c'est
+  // le moment où le manager affiche le QR d'appairage à la tablette. Il n'est
+  // plus jamais relisible ensuite (perdu = nouveau code).
   async create(companyId: string, dto: CreateSiteDeviceDto) {
     await this.ensureSiteInCompany(companyId, dto.siteId);
     const qrSecret = randomBytes(32).toString('hex');
-    return this.prisma.siteDevice.create({
+    const device = await this.prisma.siteDevice.create({
       data: { siteId: dto.siteId, deviceLabel: dto.deviceLabel, qrSecret },
+      select: { ...PUBLIC_DEVICE_FIELDS, qrSecret: true },
+    });
+    return device;
+  }
+
+  // Jamais de qrSecret dans la liste (identifiant d'accès d'un terminal).
+  // Sans siteId : toutes les tablettes de l'entreprise.
+  async findAll(companyId: string, siteId?: string) {
+    if (siteId) await this.ensureSiteInCompany(companyId, siteId);
+    return this.prisma.siteDevice.findMany({
+      where: siteId ? { siteId } : { site: { companyId } },
+      select: PUBLIC_DEVICE_FIELDS,
+      orderBy: { deviceLabel: 'asc' },
     });
   }
 
-  async findAll(companyId: string, siteId: string) {
-    await this.ensureSiteInCompany(companyId, siteId);
-    return this.prisma.siteDevice.findMany({ where: { siteId } });
-  }
-
+  // Nouveau code d'appairage : l'ancien ne marche plus, et les jetons déjà
+  // émis à la tablette sont refusés (DeviceJwtStrategy compare qrRotatedAt) —
+  // une tablette perdue ou volée est déconnectée tout de suite.
   async rotateSecret(companyId: string, id: string) {
     await this.findOwned(companyId, id);
     const qrSecret = randomBytes(32).toString('hex');
     return this.prisma.siteDevice.update({
       where: { id },
-      data: { qrSecret, qrRotatedAt: new Date() },
+      // lastSeenAt remis à zéro : l'ancienne tablette est déconnectée, la
+      // liste ne doit plus la montrer « en ligne ».
+      data: { qrSecret, qrRotatedAt: new Date(), lastSeenAt: null },
+      select: { ...PUBLIC_DEVICE_FIELDS, qrSecret: true },
     });
   }
 

@@ -134,7 +134,9 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: colors.background,
+    // Vert de la marque (charte : `brand`, élément graphique) — tout le texte
+    // reste dans la carte blanche, jamais posé sur ce vert.
+    background: colors.brand,
   },
   card: {
     width: 360,

@@ -629,7 +629,7 @@ Cible : PME de 20-100 employés par site.
       fourni tel quel.
     - Page Équipe (web-manager `TeamPage`) : nouveau sélecteur "Site" par
       ligne employé (même pattern que la surcharge GPS existante — valeur
-      vide = aucun site), + sélecteur de site dans le formulaire d'invitation.
+      vide = aucun site), + sélecteur de magasin dans la fenêtre « Ajouter un employé ».
       Les rôles manager/admin n'ont pas de sélecteur (juste "Tous les
       sites") puisque le filtre ne les exclut jamais de toute façon.
     - Seed : les 8 employés de démo sont répartis en alternance entre les 2
@@ -1000,8 +1000,11 @@ Cible : PME de 20-100 employés par site.
     - **Données** : `Company.jointCommittee` (Réglages, admin), surchargeable
       par `Site.jointCommittee` (page Sites — ex. service de livraison d'un
       restaurant) ; par employé `contractType` (temps plein / partiel /
-      étudiant / flexi-job), `weeklyContractHours`, `birthDate` (page Équipe,
-      colonne Contrat, ou import CSV `ContractImportDialog` — email, contrat,
+      étudiant / flexi-job), `weeklyContractHours`, `birthDate` (page Équipe :
+      dès l'ajout, dans la fenêtre « Ajouter un employé » — `InviteUserDialog`,
+      invitation + contrat facultatif en une requête `POST /users/invite`,
+      mêmes champs que la fiche via `ContractFields` —, puis colonne Contrat,
+      ou import CSV `ContractImportDialog` — email, contrat,
       heures, naissance ; `PATCH /users/:id/contract`, même périmètre que les
       autres réglages d'un employé, décision #36). Non renseigné = contrôlé
       comme un temps plein majeur, et signalé (« contrat ? »).

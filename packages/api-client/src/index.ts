@@ -339,7 +339,20 @@ export class ApiClient {
     return this.request<User[]>('GET', `/users${toQueryString({ siteId })}`);
   }
 
-  inviteUser(payload: { email: string; firstName: string; lastName: string; role?: string; siteId?: string }) {
+  // Contrat facultatif, enregistré avec le compte (fenêtre « Ajouter un
+  // employé » de web-manager).
+  inviteUser(payload: {
+    email: string;
+    firstName: string;
+    lastName: string;
+    role?: string;
+    siteId?: string;
+    contractType?: ContractType;
+    weeklyContractHours?: number;
+    birthDate?: string;
+    payrollStatus?: PayrollStatus;
+    externalPayrollId?: string;
+  }) {
     return this.request<User & { invitationEmailSent: boolean }>('POST', '/users/invite', payload);
   }
 

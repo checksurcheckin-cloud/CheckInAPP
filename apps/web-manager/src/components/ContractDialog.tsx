@@ -30,6 +30,122 @@ export function contractLabel(user: User): string | null {
   return `${CONTRACT_LABELS[user.contractType]}${hours}`;
 }
 
+// Champs du contrat tels que saisis (texte), partagés par la fiche Contrat et
+// la fenêtre « Ajouter un employé » (InviteUserDialog).
+export type ContractForm = {
+  contractType: ContractType | '';
+  hours: string;
+  birthDate: string;
+  payrollStatus: PayrollStatus | '';
+  externalPayrollId: string;
+};
+
+export const EMPTY_CONTRACT_FORM: ContractForm = {
+  contractType: '',
+  hours: '',
+  birthDate: '',
+  payrollStatus: '',
+  externalPayrollId: '',
+};
+
+export function contractFormOf(user: User): ContractForm {
+  return {
+    contractType: user.contractType ?? '',
+    hours: user.weeklyContractHours != null ? String(user.weeklyContractHours) : '',
+    birthDate: user.birthDate ? user.birthDate.slice(0, 10) : '',
+    payrollStatus: user.payrollStatus ?? '',
+    externalPayrollId: user.externalPayrollId ?? '',
+  };
+}
+
+// Contrôle et conversion ; les heures ne valent que pour un temps partiel.
+export function contractPayloadOf(form: ContractForm): { payload: ContractPayload } | { error: string } {
+  const parsedHours = form.hours.trim() === '' ? null : Number(form.hours.replace(',', '.'));
+  if (form.contractType === 'part_time' && parsedHours !== null && (Number.isNaN(parsedHours) || parsedHours < 1 || parsedHours > 50)) {
+    return { error: 'Heures par semaine : entre 1 et 50.' };
+  }
+  return {
+    payload: {
+      contractType: form.contractType || null,
+      weeklyContractHours: form.contractType === 'part_time' ? parsedHours : null,
+      birthDate: form.birthDate || null,
+      payrollStatus: form.payrollStatus || null,
+      externalPayrollId: form.externalPayrollId.trim() || null,
+    },
+  };
+}
+
+export function ContractFields({ value, onChange }: { value: ContractForm; onChange: (next: ContractForm) => void }) {
+  const set = (patch: Partial<ContractForm>) => onChange({ ...value, ...patch });
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 12 }}>
+        <label style={{ ...styles.field, flex: 1 }}>
+          <span style={styles.label}>Type de contrat</span>
+          <select
+            style={styles.input}
+            value={value.contractType}
+            onChange={(e) => set({ contractType: e.target.value as ContractType | '' })}
+          >
+            <option value="">Non renseigné</option>
+            {(Object.keys(CONTRACT_LABELS) as ContractType[]).map((type) => (
+              <option key={type} value={type}>
+                {CONTRACT_LABELS[type]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {value.contractType === 'part_time' ? (
+          <label style={{ ...styles.field, flex: 1 }}>
+            <span style={styles.label}>Heures / semaine</span>
+            <input
+              style={styles.input}
+              inputMode="decimal"
+              placeholder="ex. 20"
+              value={value.hours}
+              onChange={(e) => set({ hours: e.target.value })}
+            />
+          </label>
+        ) : null}
+      </div>
+
+      <label style={styles.field}>
+        <span style={styles.label}>Date de naissance</span>
+        <input style={styles.input} type="date" value={value.birthDate} onChange={(e) => set({ birthDate: e.target.value })} />
+        <span style={styles.hint}>Pour les règles des moins de 18 ans (nuit, dimanche, durées, repos).</span>
+      </label>
+
+      <div style={{ display: 'flex', gap: 12 }}>
+        <label style={{ ...styles.field, flex: 1 }}>
+          <span style={styles.label}>Statut (paie)</span>
+          <select
+            style={styles.input}
+            value={value.payrollStatus}
+            onChange={(e) => set({ payrollStatus: e.target.value as PayrollStatus | '' })}
+          >
+            <option value="">Non renseigné</option>
+            {(Object.keys(PAYROLL_STATUS_LABELS) as PayrollStatus[]).map((s) => (
+              <option key={s} value={s}>
+                {PAYROLL_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ ...styles.field, flex: 1 }}>
+          <span style={styles.label}>Matricule secrétariat social</span>
+          <input
+            style={styles.input}
+            value={value.externalPayrollId}
+            maxLength={40}
+            placeholder="ex. 000123"
+            onChange={(e) => set({ externalPayrollId: e.target.value })}
+          />
+        </label>
+      </div>
+    </>
+  );
+}
+
 type Props = {
   employee: User | null;
   onClose: () => void;
@@ -40,21 +156,13 @@ type Props = {
 // du planning (droit du travail belge) — temps partiel, étudiant et mineur
 // n'ont pas les mêmes limites.
 export function ContractDialog({ employee, onClose, onSave }: Props) {
-  const [contractType, setContractType] = useState<ContractType | ''>('');
-  const [hours, setHours] = useState('');
-  const [birthDate, setBirthDate] = useState('');
-  const [payrollStatus, setPayrollStatus] = useState<PayrollStatus | ''>('');
-  const [externalPayrollId, setExternalPayrollId] = useState('');
+  const [form, setForm] = useState<ContractForm>(EMPTY_CONTRACT_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!employee) return;
-    setContractType(employee.contractType ?? '');
-    setHours(employee.weeklyContractHours != null ? String(employee.weeklyContractHours) : '');
-    setBirthDate(employee.birthDate ? employee.birthDate.slice(0, 10) : '');
-    setPayrollStatus(employee.payrollStatus ?? '');
-    setExternalPayrollId(employee.externalPayrollId ?? '');
+    setForm(contractFormOf(employee));
     setError(null);
   }, [employee]);
 
@@ -62,20 +170,14 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
 
   const handleSave = async () => {
     setError(null);
-    const parsedHours = hours.trim() === '' ? null : Number(hours.replace(',', '.'));
-    if (parsedHours !== null && (Number.isNaN(parsedHours) || parsedHours < 1 || parsedHours > 50)) {
-      setError('Heures par semaine : entre 1 et 50.');
+    const checked = contractPayloadOf(form);
+    if ('error' in checked) {
+      setError(checked.error);
       return;
     }
     setIsSaving(true);
     try {
-      await onSave(employee.id, {
-        contractType: contractType || null,
-        weeklyContractHours: contractType === 'part_time' ? parsedHours : null,
-        birthDate: birthDate || null,
-        payrollStatus: payrollStatus || null,
-        externalPayrollId: externalPayrollId.trim() || null,
-      });
+      await onSave(employee.id, checked.payload);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Échec de la mise à jour');
@@ -95,68 +197,7 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
           </p>
         </div>
 
-        <label style={styles.field}>
-          <span style={styles.label}>Type de contrat</span>
-          <select
-            style={styles.input}
-            value={contractType}
-            onChange={(e) => setContractType(e.target.value as ContractType | '')}
-          >
-            <option value="">Non renseigné</option>
-            {(Object.keys(CONTRACT_LABELS) as ContractType[]).map((type) => (
-              <option key={type} value={type}>
-                {CONTRACT_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {contractType === 'part_time' ? (
-          <label style={styles.field}>
-            <span style={styles.label}>Heures par semaine (contrat)</span>
-            <input
-              style={styles.input}
-              inputMode="decimal"
-              placeholder="ex. 20"
-              value={hours}
-              onChange={(e) => setHours(e.target.value)}
-            />
-          </label>
-        ) : null}
-
-        <label style={styles.field}>
-          <span style={styles.label}>Date de naissance</span>
-          <input style={styles.input} type="date" value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-          <span style={styles.hint}>Pour les règles des moins de 18 ans (nuit, dimanche, durées, repos).</span>
-        </label>
-
-        <div style={{ display: 'flex', gap: 12 }}>
-          <label style={{ ...styles.field, flex: 1 }}>
-            <span style={styles.label}>Statut (paie)</span>
-            <select
-              style={styles.input}
-              value={payrollStatus}
-              onChange={(e) => setPayrollStatus(e.target.value as PayrollStatus | '')}
-            >
-              <option value="">Non renseigné</option>
-              {(Object.keys(PAYROLL_STATUS_LABELS) as PayrollStatus[]).map((s) => (
-                <option key={s} value={s}>
-                  {PAYROLL_STATUS_LABELS[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ ...styles.field, flex: 1 }}>
-            <span style={styles.label}>Matricule secrétariat social</span>
-            <input
-              style={styles.input}
-              value={externalPayrollId}
-              maxLength={40}
-              placeholder="ex. 000123"
-              onChange={(e) => setExternalPayrollId(e.target.value)}
-            />
-          </label>
-        </div>
+        <ContractFields value={form} onChange={setForm} />
 
         {error ? <p style={styles.error}>{error}</p> : null}
 

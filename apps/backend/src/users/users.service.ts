@@ -112,6 +112,11 @@ export class UsersService implements OnApplicationBootstrap {
         pinCodeHash: await bcrypt.hash(pin, SALT_ROUNDS),
         pinCodeEncrypted: encryptPin(pin),
         siteId: dto.siteId,
+        contractType: dto.contractType,
+        weeklyContractHours: dto.contractType === 'part_time' ? dto.weeklyContractHours : undefined,
+        birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
+        payrollStatus: dto.payrollStatus,
+        externalPayrollId: dto.externalPayrollId?.trim() || undefined,
       },
       select: SAFE_USER_SELECT,
     });

@@ -11,6 +11,7 @@ import { queryKeys, useSiteScope, useUsers } from '../lib/queries';
 import { Dialog } from '../components/Dialog';
 import { ContractDialog, contractLabel } from '../components/ContractDialog';
 import { ContractImportDialog } from '../components/ContractImportDialog';
+import { InviteUserDialog, type InvitePayload } from '../components/InviteUserDialog';
 
 const NO_USERS: User[] = [];
 const NO_SITES: Site[] = [];
@@ -46,12 +47,10 @@ export function TeamPage() {
     if (notice) noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [notice]);
 
-  const [email, setEmail] = useState('');
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [role, setRole] = useState<UserRole>('employee');
+  // Fenêtre « Ajouter un employé » (invitation + contrat) ; magasin proposé
+  // par défaut (celui du manager limité).
+  const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteSiteId, setInviteSiteId] = useState('');
-  const [isInviting, setIsInviting] = useState(false);
 
   // PIN tablette affichés en clair, par employé — masqués par défaut, lus à
   // la demande (GET /users/:id/pin) pour ne pas les exposer à l'écran en
@@ -97,39 +96,21 @@ export function TeamPage() {
   // les échanges, qui se mettent à jour en même temps.
   const load = () => queryClient.invalidateQueries({ queryKey: queryKeys.users });
 
-  const invite = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Erreur levée telle quelle : la fenêtre l'affiche et reste ouverte.
+  const invite = async (payload: InvitePayload) => {
     setError(null);
     setNotice(null);
-    setIsInviting(true);
-    try {
-      const invitedEmail = email.trim();
-      const created = await apiClient.inviteUser({
-        email: invitedEmail,
-        firstName,
-        lastName,
-        role,
-        siteId: inviteSiteId || undefined,
-      });
-      setEmail('');
-      setFirstName('');
-      setLastName('');
-      setRole('employee');
-      if (!scoped) setInviteSiteId('');
-      setNotice(
-        created.invitationEmailSent
-          ? { kind: 'success', text: `Invitation envoyée à ${invitedEmail}.` }
-          : {
-              kind: 'warning',
-              text: `Compte créé, mais l'email d'invitation n'est pas parti. Utilisez « Nouveau lien à copier » sur sa ligne et envoyez-le-lui vous-même.`,
-            },
-      );
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'invitation");
-    } finally {
-      setIsInviting(false);
-    }
+    const created = await apiClient.inviteUser(payload);
+    setNotice(
+      created.invitationEmailSent
+        ? { kind: 'success', text: `Invitation envoyée à ${payload.email}.` }
+        : {
+            kind: 'warning',
+            text: `Compte créé, mais l'email d'invitation n'est pas parti. Utilisez « Nouveau lien à copier » sur sa ligne et envoyez-le-lui vous-même.`,
+          },
+    );
+    await load();
+    if (payload.contractType || payload.birthDate) void queryClient.invalidateQueries({ queryKey: queryKeys.compliance });
   };
 
   const resendInvitation = async (u: User) => {
@@ -302,6 +283,10 @@ export function TeamPage() {
           <Upload size={13} strokeWidth={2.25} />
           Importer les contrats
         </button>
+        <button type="button" className="btn btn-gradient" style={styles.button} onClick={() => setIsInviteOpen(true)}>
+          <UserPlus size={16} strokeWidth={2.25} />
+          Ajouter un employé
+        </button>
         <SiteSelect
           sites={sites}
           value={siteFilter}
@@ -311,52 +296,7 @@ export function TeamPage() {
         />
       </div>
 
-      <form style={styles.inviteForm} onSubmit={invite}>
-        <h2 style={styles.sectionTitle}>Inviter un employé</h2>
-        <div style={styles.inviteRow}>
-          <input
-            style={styles.input}
-            placeholder="Prénom"
-            value={firstName}
-            onChange={(e) => setFirstName(e.target.value)}
-          />
-          <input
-            style={styles.input}
-            placeholder="Nom"
-            value={lastName}
-            onChange={(e) => setLastName(e.target.value)}
-          />
-          <input
-            style={styles.input}
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          {scoped ? null : (
-            <select style={styles.input} value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-              <option value="employee">Employé</option>
-              <option value="manager">Manager</option>
-            </select>
-          )}
-          <select style={styles.input} value={inviteSiteId} onChange={(e) => setInviteSiteId(e.target.value)}>
-            {scoped ? null : <option value="">Aucun site</option>}
-            {sites.filter((s) => !scoped || managedSiteIds.includes(s.id)).map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <button
-            className="btn btn-gradient"
-            style={styles.button}
-            type="submit"
-            disabled={isInviting || !email || !firstName || !lastName}
-          >
-            <UserPlus size={16} strokeWidth={2.25} />
-            Inviter
-          </button>
-        </div>
+      <div style={error || notice ? styles.messages : undefined}>
         {error ? <p style={styles.error}>{error}</p> : null}
         {notice ? (
           <p ref={noticeRef} style={notice.kind === 'success' ? styles.noticeSuccess : styles.noticeWarning} role="status">
@@ -372,7 +312,7 @@ export function TeamPage() {
             ) : null}
           </p>
         ) : null}
-      </form>
+      </div>
 
       {isLoading ? (
         <p style={styles.muted}>Chargement…</p>
@@ -588,6 +528,15 @@ export function TeamPage() {
         }}
       />
 
+      <InviteUserDialog
+        open={isInviteOpen}
+        sites={sites.filter((s) => !scoped || managedSiteIds.includes(s.id))}
+        scoped={scoped}
+        defaultSiteId={inviteSiteId}
+        onClose={() => setIsInviteOpen(false)}
+        onInvite={invite}
+      />
+
       <ContractImportDialog
         open={isImportOpen}
         users={users}
@@ -638,15 +587,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, marginBottom: spacing.lg },
   sectionTitle: { fontSize: typography.sizes.md, fontWeight: 700, color: colors.textPrimary, margin: 0, marginBottom: spacing.sm },
-  inviteForm: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    border: `1px solid ${colors.border}`,
-    marginBottom: spacing.xl,
-    boxShadow: shadows.sm,
-  },
-  inviteRow: { display: 'flex', gap: spacing.sm, flexWrap: 'wrap', alignItems: 'center' },
+  messages: { display: 'flex', flexDirection: 'column', gap: spacing.sm, marginBottom: spacing.md },
   input: {
     padding: spacing.sm,
     borderRadius: radius.md,

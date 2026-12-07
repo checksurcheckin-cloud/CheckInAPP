@@ -1,5 +1,17 @@
 import { UserRole } from '@prisma/client';
-import { IsEmail, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import {
+  IsDateString,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class InviteUserDto {
   @IsEmail()
@@ -19,4 +31,32 @@ export class InviteUserDto {
   @IsOptional()
   @IsUUID()
   siteId?: string;
+
+  // Contrat, facultatif, saisi dans la même fenêtre que l'invitation —
+  // mêmes champs et mêmes règles que UpdateUserContractDto (conformité,
+  // décision #39 ; paie, décision #43).
+  @IsOptional()
+  @IsIn(['full_time', 'part_time', 'student', 'flexi_job'])
+  contractType?: 'full_time' | 'part_time' | 'student' | 'flexi_job';
+
+  // Gardé seulement pour un temps partiel.
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(50)
+  weeklyContractHours?: number;
+
+  // "YYYY-MM-DD"
+  @IsOptional()
+  @IsDateString({ strict: true })
+  birthDate?: string;
+
+  @IsOptional()
+  @IsIn(['blue_collar', 'white_collar'])
+  payrollStatus?: 'blue_collar' | 'white_collar';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  externalPayrollId?: string;
 }

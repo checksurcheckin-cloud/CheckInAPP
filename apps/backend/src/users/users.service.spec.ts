@@ -346,6 +346,38 @@ describe('UsersService', () => {
     expect(call.data.siteId).toBe('site-1');
   });
 
+  it('stores the contract given with the invitation, hours only for a part-time contract', async () => {
+    prisma.user.findUnique.mockResolvedValue(null);
+    prisma.user.create.mockResolvedValue({ id: 'new-user' });
+
+    await service.invite('company-a', {
+      email: 'new@example.com',
+      firstName: 'A',
+      lastName: 'B',
+      contractType: 'part_time',
+      weeklyContractHours: 20,
+      birthDate: '2008-03-14',
+      payrollStatus: 'blue_collar',
+      externalPayrollId: '  000123 ',
+    }, 'manager');
+    expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({
+      contractType: 'part_time',
+      weeklyContractHours: 20,
+      birthDate: new Date('2008-03-14'),
+      payrollStatus: 'blue_collar',
+      externalPayrollId: '000123',
+    });
+
+    await service.invite('company-a', {
+      email: 'other@example.com',
+      firstName: 'C',
+      lastName: 'D',
+      contractType: 'student',
+      weeklyContractHours: 20,
+    }, 'manager');
+    expect(prisma.user.create.mock.calls[1][0].data.weeklyContractHours).toBeUndefined();
+  });
+
   describe('admin role protection', () => {
     const admin = { id: 'admin-1', companyId: 'company-a', role: 'admin', status: 'active' };
     const employee = { id: 'user-1', companyId: 'company-a', role: 'employee', status: 'active' };

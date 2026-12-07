@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
-import { useAuth } from '../services/AuthService';
+import { apiClient, useAuth } from '../services/AuthService';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -8,6 +8,28 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Mot de passe oublié : on demande l'adresse, l'API envoie un lien par
+  // email (ou renvoie l'invitation d'un compte jamais activé).
+  const [mode, setMode] = useState<'login' | 'forgot' | 'sent'>('login');
+
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await apiClient.requestPasswordReset(email.trim());
+      setMode('sent');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible d'envoyer le lien");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const switchMode = (next: 'login' | 'forgot') => {
+    setError(null);
+    setMode(next);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,6 +43,46 @@ export function LoginPage() {
       setIsSubmitting(false);
     }
   };
+
+  if (mode !== 'login') {
+    return (
+      <div style={styles.container}>
+        <form style={styles.card} onSubmit={handleForgot}>
+          <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
+          <h1 style={styles.title}>Mot de passe oublié</h1>
+          {mode === 'sent' ? (
+            <p style={styles.subtitleBlock}>
+              Si un compte existe pour <strong>{email.trim()}</strong>, un email vient de partir avec un lien pour choisir
+              un nouveau mot de passe. Pensez à regarder dans les spams.
+            </p>
+          ) : (
+            <>
+              <p style={styles.subtitleBlock}>Indiquez votre email : vous recevrez un lien pour choisir un nouveau mot de passe.</p>
+              <label style={styles.field}>
+                <span style={styles.label}>Email</span>
+                <input
+                  style={styles.input}
+                  type="email"
+                  placeholder="prenom.nom@entreprise.be"
+                  autoComplete="username"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoFocus
+                />
+              </label>
+              {error ? <p style={styles.error}>{error}</p> : null}
+              <button className="btn btn-gradient" style={styles.button} type="submit" disabled={isSubmitting || !email.trim()}>
+                {isSubmitting ? 'Envoi…' : 'Recevoir le lien'}
+              </button>
+            </>
+          )}
+          <button type="button" className="btn" style={styles.linkButton} onClick={() => switchMode('login')}>
+            Retour à la connexion
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.container}>
@@ -57,6 +119,9 @@ export function LoginPage() {
           disabled={isSubmitting || !email || !password}
         >
           {isSubmitting ? 'Connexion…' : 'Se connecter'}
+        </button>
+        <button type="button" className="btn" style={styles.linkButton} onClick={() => switchMode('forgot')}>
+          Mot de passe oublié ?
         </button>
       </form>
     </div>
@@ -97,6 +162,22 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     marginTop: -spacing.sm,
     marginBottom: spacing.xs,
+  },
+  subtitleBlock: {
+    fontSize: typography.sizes.md,
+    lineHeight: 1.5,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    margin: 0,
+  },
+  linkButton: {
+    background: 'none',
+    border: 'none',
+    color: colors.primary,
+    fontWeight: 600,
+    fontSize: typography.sizes.sm,
+    cursor: 'pointer',
+    padding: spacing.sm,
   },
   field: { width: '100%', display: 'flex', flexDirection: 'column', gap: spacing.xs },
   label: { fontSize: typography.sizes.md, fontWeight: 500, color: colors.textSecondary },

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { UserPlus, RefreshCw, KeyRound, Eye, EyeOff, Upload } from 'lucide-react';
+import { UserPlus, RefreshCw, KeyRound, Eye, EyeOff, Upload, Mail, Link2 } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Site, User, UserRole, UserStatus } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
@@ -36,6 +36,14 @@ export function TeamPage() {
   const sites = scopeQuery.data?.sites ?? NO_SITES;
   const isLoading = usersQuery.isPending || scopeQuery.isPending;
   const [error, setError] = useState<string | null>(null);
+  // Résultat de l'envoi d'une invitation (email parti ou non).
+  const [notice, setNotice] = useState<{ kind: 'success' | 'warning'; text: string; link?: string } | null>(null);
+  // Le message s'affiche en haut de la page : on l'amène à l'écran, le clic
+  // a pu se faire tout en bas du tableau.
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [notice]);
 
   const [email, setEmail] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -91,10 +99,12 @@ export function TeamPage() {
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setIsInviting(true);
     try {
-      await apiClient.inviteUser({
-        email: email.trim(),
+      const invitedEmail = email.trim();
+      const created = await apiClient.inviteUser({
+        email: invitedEmail,
         firstName,
         lastName,
         role,
@@ -105,11 +115,63 @@ export function TeamPage() {
       setLastName('');
       setRole('employee');
       if (!scoped) setInviteSiteId('');
+      setNotice(
+        created.invitationEmailSent
+          ? { kind: 'success', text: `Invitation envoyée à ${invitedEmail}.` }
+          : {
+              kind: 'warning',
+              text: `Compte créé, mais l'email d'invitation n'est pas parti. Utilisez « Nouveau lien à copier » sur sa ligne et envoyez-le-lui vous-même.`,
+            },
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Échec de l'invitation");
     } finally {
       setIsInviting(false);
+    }
+  };
+
+  const resendInvitation = async (u: User) => {
+    setBusyUserId(u.id);
+    setNotice(null);
+    setError(null);
+    try {
+      const { emailSent } = await apiClient.resendInvitation(u.id);
+      setNotice(
+        emailSent
+          ? { kind: 'success', text: `Nouvelle invitation envoyée à ${u.email}. L'ancien lien ne marche plus.` }
+          : { kind: 'warning', text: "L'email n'est pas parti. Réessayez dans un instant." },
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Échec de l'envoi de l'invitation");
+    } finally {
+      setBusyUserId(null);
+    }
+  };
+
+  // Lien d'invitation à transmettre soi-même (WhatsApp, SMS…) : pour
+  // démarrer sans service d'emails. Un nouveau lien remplace l'ancien.
+  const copyInvitationLink = async (u: User) => {
+    setBusyUserId(u.id);
+    setNotice(null);
+    setError(null);
+    try {
+      const { link } = await apiClient.getInvitationLink(u.id);
+      const who = `${u.firstName} ${u.lastName}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        setNotice({
+          kind: 'success',
+          text: `Lien copié. Envoyez-le à ${who} : il est valable 7 jours et remplace le lien précédent.`,
+        });
+      } catch {
+        // Presse-papiers refusé par le navigateur : on affiche le lien.
+        setNotice({ kind: 'success', text: `Lien d'invitation de ${who} (valable 7 jours) :`, link });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Impossible de créer le lien d'invitation");
+    } finally {
+      setBusyUserId(null);
     }
   };
 
@@ -295,6 +357,20 @@ export function TeamPage() {
           </button>
         </div>
         {error ? <p style={styles.error}>{error}</p> : null}
+        {notice ? (
+          <p ref={noticeRef} style={notice.kind === 'success' ? styles.noticeSuccess : styles.noticeWarning} role="status">
+            {notice.text}
+            {notice.link ? (
+              <input
+                readOnly
+                value={notice.link}
+                style={styles.linkField}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label="Lien d'invitation"
+              />
+            ) : null}
+          </p>
+        ) : null}
       </form>
 
       {isLoading ? (
@@ -412,6 +488,32 @@ export function TeamPage() {
                   ) : (
                     <span title={isAdmin ? 'Dernier admin actif' : 'Réservé aux admins'}>{STATUS_LABELS[u.status]}</span>
                   )}
+                  {u.status === 'invited' && canManage(u) ? (
+                    <div style={styles.inviteActions}>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={styles.smallButton}
+                      disabled={busyUserId === u.id}
+                      onClick={() => copyInvitationLink(u)}
+                      title="Crée un nouveau lien (l'ancien ne marche plus) et le copie, à envoyer vous-même (WhatsApp, SMS…) pour qu'il choisisse son mot de passe"
+                    >
+                      <Link2 size={12} strokeWidth={2.25} />
+                      Nouveau lien à copier
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      style={styles.smallButton}
+                      disabled={busyUserId === u.id}
+                      onClick={() => resendInvitation(u)}
+                      title="Envoie un nouveau lien pour choisir son mot de passe"
+                    >
+                      <Mail size={12} strokeWidth={2.25} />
+                      Renvoyer l'invitation
+                    </button>
+                    </div>
+                  ) : null}
                 </td>
                 <td style={styles.td}>
                   <button
@@ -561,6 +663,29 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   error: { color: colors.danger, fontSize: typography.sizes.sm, marginTop: spacing.sm },
+  inviteActions: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    whiteSpace: 'nowrap',
+  },
+  linkField: {
+    display: 'block',
+    width: '100%',
+    maxWidth: 560,
+    marginTop: spacing.xs,
+    height: 36,
+    padding: `0 ${spacing.sm}px`,
+    borderRadius: radius.sm,
+    border: `1px solid ${colors.border}`,
+    backgroundColor: colors.surface,
+    color: colors.textPrimary,
+    fontSize: typography.sizes.sm,
+  },
+  noticeSuccess: { color: colors.success, fontSize: typography.sizes.sm, marginTop: spacing.sm },
+  noticeWarning: { color: colors.warning, fontSize: typography.sizes.sm, marginTop: spacing.sm },
   muted: { color: colors.textSecondary },
   tableWrap: {
     backgroundColor: colors.surface,

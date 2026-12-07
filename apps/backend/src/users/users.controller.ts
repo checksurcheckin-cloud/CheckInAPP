@@ -9,6 +9,7 @@ import { CurrentUser, AuthenticatedUser } from '../auth/current-user.decorator';
 import { SiteScopeService } from '../site-scope/site-scope.service';
 import { SetManagedSitesDto } from './dto/set-managed-sites.dto';
 import { UsersService } from './users.service';
+import { AccountService } from '../account/account.service';
 import { RotatingQrService } from './rotating-qr.service';
 import { InviteUserDto } from './dto/invite-user.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
@@ -25,6 +26,7 @@ export class UsersController {
     private readonly usersService: UsersService,
     private readonly rotatingQrService: RotatingQrService,
     private readonly siteScope: SiteScopeService,
+    private readonly account: AccountService,
   ) {}
 
   // Périmètre de l'appelant (décision #36) : web-manager s'en sert pour ne
@@ -105,7 +107,30 @@ export class UsersController {
       }
       await this.siteScope.ensureSite(user, dto.siteId);
     }
-    return this.usersService.invite(user.companyId, dto, user.role);
+    const created = await this.usersService.invite(user.companyId, dto, user.role);
+    // L'email part après la création : s'il échoue, le compte existe quand
+    // même et l'invitation se renvoie depuis la page Équipe.
+    const { emailSent } = await this.account.sendInvitation(user.companyId, created.id);
+    return { ...created, invitationEmailSent: emailSent };
+  }
+
+  // Renvoie l'email d'invitation (nouveau lien, l'ancien ne marche plus).
+  // Même périmètre que les autres actions sur un employé (décision #36).
+  @Post(':id/resend-invitation')
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'manager')
+  async resendInvitation(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    await this.siteScope.ensureUser(user, id);
+    return this.account.sendInvitation(user.companyId, id);
+  }
+
+  // Lien d'invitation à copier et transmettre soi-même (pas d'email envoyé).
+  @Post(':id/invitation-link')
+  @UseGuards(RolesGuard)
+  @Roles('admin', 'manager')
+  async invitationLink(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    await this.siteScope.ensureUser(user, id);
+    return this.account.getInvitationLink(user.companyId, id);
   }
 
   @Patch(':id/role')

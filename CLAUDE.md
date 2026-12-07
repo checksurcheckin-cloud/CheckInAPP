@@ -1450,6 +1450,42 @@ Cible : PME de 20-100 employés par site.
       console plateforme), liste rechargée chaque minute (pas de signal temps
       réel). Pas de suppression : les pointages référencent la tablette.
 
+49. **Invitation et mot de passe oublié par email (Resend), lien à usage
+    unique vers une page servie par l'API.** Avant, inviter créait un compte
+    `invited` avec un mot de passe aléatoire jamais communiqué : personne ne
+    pouvait jamais s'y connecter.
+    - `src/account` (`AccountModule`, `@Global`) : `MailService` (API HTTP de
+      Resend, `RESEND_API_KEY` / `MAIL_FROM`, ne lève jamais d'exception ; sans
+      clé, l'email est écrit dans les logs hors production) et
+      `AccountService`. Table `AccountToken` (`invitation` 7 jours,
+      `password_reset` 1 h) : seule l'empreinte SHA-256 du jeton est stockée ;
+      un nouveau lien efface les précédents inutilisés du même type ; choisir
+      le mot de passe consomme le lien de façon atomique (`updateMany` sur
+      `usedAt: null`) et efface les autres liens du compte.
+    - Routes publiques : `GET /auth/set-password?token=` (page HTML autonome
+      aux couleurs de la charte, `set-password-page.ts` — l'employé n'a pas
+      d'autre endroit où choisir son mot de passe, et web-manager n'est pas
+      forcément hébergé), `POST /auth/set-password` (une invitation active
+      le compte), `POST /auth/forgot-password` (toujours `{ ok: true }`, que
+      l'adresse existe ou non ; une demande par adresse et par minute ; un
+      compte encore invité reçoit à nouveau son invitation, un compte
+      désactivé rien). Liens construits sur `PUBLIC_API_URL`, sinon
+      `RAILWAY_PUBLIC_DOMAIN`.
+    - `POST /users/invite` envoie l'invitation après la création et renvoie
+      `invitationEmailSent` ; `POST /users/:id/resend-invitation`
+      (admin/manager, `ensureUser`, 409 si déjà actif). web-manager Équipe :
+      message après l'invitation, bouton « Renvoyer l'invitation » sur les
+      comptes invités. « Mot de passe oublié ? » sur la connexion de
+      web-manager et de checkin-mobile.
+    - **Sans service d'emails** (pas encore de domaine vérifié chez Resend) :
+      « Nouveau lien à copier » sur un compte invité (Équipe,
+      `POST /users/:id/invitation-link`, admin/manager, `ensureUser`) donne un
+      lien neuf que le manager transmet lui-même (WhatsApp, SMS) ; aucun email,
+      l'ancien lien ne marche plus. Sans clé, le texte de l'email (lien
+      compris) n'est écrit dans les logs qu'en local, jamais sur Railway ni
+      avec `NODE_ENV=production`.
+    - Pas de session ouverte par le lien : on se connecte ensuite normalement.
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

@@ -157,6 +157,13 @@ export class ApiClient {
     return this.request<AuthResponse>('POST', '/auth/refresh', { refreshToken });
   }
 
+  // Envoie un lien pour choisir un nouveau mot de passe (ou renvoie
+  // l'invitation d'un compte jamais activé). Même réponse que l'adresse
+  // existe ou non.
+  requestPasswordReset(email: string) {
+    return this.request<{ ok: true }>('POST', '/auth/forgot-password', { email });
+  }
+
   // ---- Device (checkin-pos) — pas d'utilisateur connecté, le device
   // s'authentifie lui-même avec son qrSecret ----
   authenticateDevice(deviceId: string, qrSecret: string) {
@@ -301,7 +308,18 @@ export class ApiClient {
   }
 
   inviteUser(payload: { email: string; firstName: string; lastName: string; role?: string; siteId?: string }) {
-    return this.request<User>('POST', '/users/invite', payload);
+    return this.request<User & { invitationEmailSent: boolean }>('POST', '/users/invite', payload);
+  }
+
+  // Nouveau lien d'invitation par email (l'ancien ne marche plus).
+  resendInvitation(userId: string) {
+    return this.request<{ emailSent: boolean }>('POST', `/users/${userId}/resend-invitation`);
+  }
+
+  // Lien d'invitation à transmettre soi-même (aucun email) ; l'ancien lien
+  // ne marche plus.
+  getInvitationLink(userId: string) {
+    return this.request<{ link: string; expiresAt: string }>('POST', `/users/${userId}/invitation-link`);
   }
 
   updateUserRole(userId: string, role: string) {

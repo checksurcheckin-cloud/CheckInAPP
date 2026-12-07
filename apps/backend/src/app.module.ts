@@ -1,3 +1,4 @@
+import { AccountModule } from './account/account.module';
 import { Module } from '@nestjs/common';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
@@ -28,6 +29,7 @@ import { PayrollExportsModule } from './payroll-exports/payroll-exports.module';
     RealtimeModule,
     SiteScopeModule,
     AuthModule,
+    AccountModule,
     CompaniesModule,
     SitesModule,
     UsersModule,

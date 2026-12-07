@@ -1,4 +1,4 @@
-import { HttpException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 
@@ -81,5 +81,34 @@ describe('AuthService.refresh', () => {
 
     await expect(service.refresh('old-refresh-token')).rejects.toThrow(UnauthorizedException);
     expect(jwt.sign).not.toHaveBeenCalled();
+  });
+});
+
+describe('AuthService.register', () => {
+  const dto = { companyName: 'Café Neuf', email: 'lea@cafeneuf.be', password: 'motdepasse', firstName: 'Léa', lastName: 'Dupont' };
+
+  afterEach(() => {
+    delete process.env.REGISTRATION_ENABLED;
+  });
+
+  it('is closed by default: no company, no account, no token', async () => {
+    const prisma = { user: { findUnique: jest.fn() }, $transaction: jest.fn() };
+    const jwt = { sign: jest.fn() };
+    const service = new AuthService(prisma as never, jwt as never);
+
+    await expect(service.register(dto)).rejects.toThrow(ForbiddenException);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(jwt.sign).not.toHaveBeenCalled();
+  });
+
+  it('only opens with REGISTRATION_ENABLED=true', async () => {
+    process.env.REGISTRATION_ENABLED = 'true';
+    const prisma = { user: { findUnique: jest.fn().mockResolvedValue({ id: 'taken' }) }, $transaction: jest.fn() };
+    const service = new AuthService(prisma as never, { sign: jest.fn() } as never);
+
+    // Ouvert : on va jusqu'à la vérification de l'email.
+    await expect(service.register(dto)).rejects.toThrow(ConflictException);
+    expect(prisma.user.findUnique).toHaveBeenCalled();
   });
 });

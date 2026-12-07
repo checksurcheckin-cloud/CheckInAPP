@@ -1122,7 +1122,7 @@ Cible : PME de 20-100 employés par site.
       gérée à la main : pas de paiement en ligne, et `suspended` / `canceled`
       ne bloquent pas encore le login des entreprises. Pas d'impersonation.
     - **Nouvelle entreprise depuis la console** (en attendant l'inscription
-      en ligne ; aucune app n'appelle `POST /auth/register`) : bouton
+      en ligne ; `POST /auth/register` est fermé, décision #56) : bouton
       « Nouvelle entreprise » (owner / admin, page `/companies/new`),
       `POST /platform/companies` (`PlatformCompaniesService`) — l'entreprise,
       son abonnement (essai par défaut) et son premier admin en compte
@@ -1684,6 +1684,30 @@ Cible : PME de 20-100 employés par site.
       encore repasser un autre manager en « Invité » et prendre son compte via
       « Nouveau lien à copier ».
 
+56. **Inscription publique (`POST /auth/register`) fermée tant que le site
+    d'inscription n'existe pas.** La route crée une entreprise et un admin
+    actif, sans vérifier l'email ni rien facturer, et aucune app ne
+    l'appelait : une porte ouverte (comptes squattés au nom d'autres
+    adresses, fausses entreprises, usage gratuit sans abonnement, création
+    en masse en changeant d'IP). `AuthService.register` répond 403 tant que
+    `REGISTRATION_ENABLED` n'est pas `"true"` (absent = fermé). Les
+    entreprises se créent d'ici là depuis la console plateforme
+    (« Nouvelle entreprise », décision #41).
+    - **Quand le site d'inscription sera fait, c'est lui — et lui seul —
+      qui utilisera cette inscription, avec un accès sécurisé.** On ne
+      rouvre pas la route telle quelle (`REGISTRATION_ENABLED=true` seul ne
+      suffit pas) : avant de l'ouvrir, au minimum
+      - vérifier l'email avant d'activer le compte (créer l'admin
+        « invité » et lui envoyer un lien, comme l'invitation, décision
+        #49 — jamais de jetons de connexion renvoyés à l'inscription) ;
+      - protection anti-robots (captcha type Turnstile / hCaptcha, vérifié
+        côté backend) en plus de la limite par IP (#51) ;
+      - créer l'abonnement d'essai à l'inscription (`Subscription`), pour
+        que la console voie chaque nouvelle entreprise ;
+      - même réponse que l'email existe déjà ou non (sinon la route révèle
+        qui a un compte) ;
+      - le domaine du site dans `CORS_ORIGINS` (#51).
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.
@@ -1731,7 +1755,8 @@ reste "à faire".
   incluant `ShiftOffer` (marché d'échange) et `AuditLog` (traçabilité —
   table présente mais **non encore alimentée par aucun service**, voir
   "Connu manquant" ci-dessous)
-- `AuthModule` fonctionnel : register, login, refresh, stratégie JWT.
+- `AuthModule` fonctionnel : login, refresh, stratégie JWT (register
+  fermé par défaut, décision #56).
   Le logout (checkin-mobile) est **purement client** (vide le stockage local)
   — pas d'endpoint de déconnexion ; les sessions sont révoquées au changement
   de mot de passe et coupées à la désactivation (décision #55)

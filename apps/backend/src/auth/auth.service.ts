@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -39,7 +40,12 @@ export class AuthService {
   ) {}
 
   // Crée une entreprise + son premier utilisateur (role admin) en une transaction.
+  // Fermé par défaut (REGISTRATION_ENABLED, décision #56) : les entreprises se
+  // créent depuis la console plateforme en attendant le site d'inscription.
   async register(dto: RegisterDto) {
+    if (process.env.REGISTRATION_ENABLED !== 'true') {
+      throw new ForbiddenException("L'inscription en ligne n'est pas ouverte");
+    }
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });

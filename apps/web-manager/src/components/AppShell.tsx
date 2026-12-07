@@ -35,19 +35,19 @@ function readCollapsedPreference(): boolean {
 const NAV_ITEMS = [
   { to: '/dashboard', label: 'Accueil', icon: LayoutDashboard },
   { to: '/planning', label: 'Planning', icon: CalendarDays },
+  // adminOnly = réservé à l'admin (décision #37) : un manager ne crée ni ne
+  // modifie de site, et ne touche pas aux réglages de l'entreprise.
+  { to: '/needs', label: 'Besoins', icon: ClipboardList, adminOnly: true },
   // Masqué si aucun magasin de l'utilisateur ne pointe (décision #47).
   { to: '/presence', label: 'Présence', icon: Radio, clockingOnly: true },
   { to: '/approvals', label: 'Shift market', icon: ArrowLeftRight },
-  { to: '/team', label: 'Équipe', icon: Users },
   { to: '/absences', label: 'Absences', icon: CalendarOff },
   { to: '/prestations', label: 'Prestations', icon: ClipboardCheck },
-  // Appairage des tablettes : admin et managers (décision #37).
-  { to: '/devices', label: 'Tablettes', icon: Tablet },
-  // Réservés à l'admin (décision #37) : un manager ne crée ni ne modifie de
-  // site, et ne touche pas aux réglages de l'entreprise.
-  { to: '/needs', label: 'Besoins', icon: ClipboardList, adminOnly: true },
   { to: '/sites', label: 'Sites', icon: MapPin, adminOnly: true },
   { to: '/pay-codes', label: 'Codes de paie', icon: PayrollScrollIcon, adminOnly: true },
+  { to: '/team', label: 'Équipe', icon: Users },
+  // Appairage des tablettes : admin et managers (décision #37).
+  { to: '/devices', label: 'Tablettes', icon: Tablet },
   { to: '/settings', label: 'Réglages', icon: Settings, adminOnly: true },
 ];
 

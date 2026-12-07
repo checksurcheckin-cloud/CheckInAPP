@@ -1708,6 +1708,18 @@ Cible : PME de 20-100 employés par site.
         qui a un compte) ;
       - le domaine du site dans `CORS_ORIGINS` (#51).
 
+57. **Premier magasin obligatoire à la première connexion (web-manager).**
+    Tout se travaille magasin par magasin : sans aucun magasin, le planning
+    restait sur « Chargement… » (sa requête attend un magasin choisi). Tant
+    que l'entreprise n'a aucun site (`useSiteScope`, tous les sites de
+    l'entreprise), `App.tsx` (`AuthenticatedApp`) n'ouvre pas l'app : l'admin
+    voit `FirstSiteSetupPage` (« Créez votre premier magasin », même
+    formulaire que la page Sites — `components/SiteForm.tsx`) ; un manager
+    voit une attente (seul l'admin crée les sites, décision #37), qui
+    s'ouvre d'elle-même au signal `sites:changed`. Supprimer le dernier
+    magasin y ramène. Si la liste des sites ne se charge pas, l'app s'ouvre
+    normalement (personne n'est enfermé par une panne).
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

@@ -4,9 +4,10 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { colors } from '@horaires/ui-tokens';
 import { AuthProvider, useAuth } from './services/AuthService';
 import { queryClient } from './lib/queryClient';
-import { useRealtimeInvalidation } from './lib/queries';
+import { useRealtimeInvalidation, useSiteScope } from './lib/queries';
 import { AppShell } from './components/AppShell';
 import { LoginPage } from './pages/LoginPage';
+import { FirstSiteSetupPage } from './pages/FirstSiteSetupPage'; // premier magasin, obligatoire
 import { DashboardPage } from './pages/DashboardPage'; // page d'accueil
 import { PlanningPage } from './pages/PlanningPage'; // SEUL endroit avec création d'horaires
 import { PresenceLivePage } from './pages/PresenceLivePage';
@@ -48,13 +49,7 @@ function RootRoutes() {
   // changement.
   useRealtimeInvalidation(socket);
 
-  if (isLoading) {
-    return (
-      <div style={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', color: colors.textSecondary }}>
-        Chargement…
-      </div>
-    );
-  }
+  if (isLoading) return <FullPageLoading />;
 
   if (!user) {
     return (
@@ -63,6 +58,26 @@ function RootRoutes() {
       </Routes>
     );
   }
+
+  return <AuthenticatedApp role={user.role} />;
+}
+
+function FullPageLoading() {
+  return (
+    <div style={{ display: 'flex', minHeight: '100vh', alignItems: 'center', justifyContent: 'center', color: colors.textSecondary }}>
+      Chargement…
+    </div>
+  );
+}
+
+function AuthenticatedApp({ role }: { role: string }) {
+  // Une entreprise sans aucun magasin ne peut rien faire (tout se travaille
+  // magasin par magasin) : à la première connexion, l'admin doit d'abord en
+  // créer un. Si la liste ne se charge pas, on n'enferme personne : l'app
+  // s'ouvre normalement.
+  const scopeQuery = useSiteScope();
+  if (scopeQuery.isPending) return <FullPageLoading />;
+  if (scopeQuery.data && scopeQuery.data.sites.length === 0) return <FirstSiteSetupPage />;
 
   return (
     <AppShell>
@@ -78,7 +93,7 @@ function RootRoutes() {
         <Route path="/devices" element={<DevicesPage />} />
         {/* Admin uniquement (décision #37) — un manager qui tape l'URL
             retombe sur l'accueil. */}
-        {user.role === 'admin' ? (
+        {role === 'admin' ? (
           <>
             <Route path="/needs" element={<NeedsPage />} />
             <Route path="/sites" element={<SitesPage />} />

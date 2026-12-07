@@ -21,6 +21,8 @@ import type {
   ShiftOfferCandidate,
   Site,
   TimeEntry,
+  TimeEntryDay,
+  TimeEntryType,
   User,
   ComplianceReport,
   ComplianceViolation,
@@ -625,6 +627,24 @@ export class ApiClient {
 
   getMyTimeEntries(params?: { userId?: string; from?: string; to?: string }) {
     return this.request<TimeEntry[]>('GET', `/time-entries${toQueryString(params)}`);
+  }
+
+  // ---- Corrections du pointage (managers) : le pointage brut n'est jamais
+  // modifié, une correction l'écarte ou le remplace (décision #52).
+  getTimeEntryDay(params: { userId: string; siteId: string; date: string }) {
+    return this.request<TimeEntryDay>('GET', `/time-entries/day${toQueryString(params)}`);
+  }
+
+  correctTimeEntry(id: string, payload: { time: string; nextDay?: boolean; type?: TimeEntryType; reason: string }) {
+    return this.request<TimeEntry>('POST', `/time-entries/${id}/correct`, payload);
+  }
+
+  voidTimeEntry(id: string, reason: string) {
+    return this.request<{ ok: true }>('POST', `/time-entries/${id}/void`, { reason });
+  }
+
+  restoreTimeEntry(id: string, reason: string) {
+    return this.request<{ ok: true }>('POST', `/time-entries/${id}/restore`, { reason });
   }
 
   // ---- Shifts ----

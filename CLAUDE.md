@@ -1251,9 +1251,9 @@ Cible : PME de 20-100 employés par site.
       document traité comme une donnée. Le document n'est ni stocké ni
       journalisé (nom, taille, nombre de propositions — `pay_codes_ai_import`).
       RGPD : Anthropic = sous-traitant à déclarer. Sans clé : saisie manuelle.
-    - Prestations validées (décision #44), clôture (#45), export (#46). Écart à traiter : la spec veut un pointage brut jamais modifié,
-      or `TimeEntry` est aujourd'hui modifiable par un manager (`isEdited`,
-      `editReason`) — les corrections devraient passer dans une couche à part.
+    - Prestations validées (décision #44), clôture (#45), export (#46).
+      Pointage brut jamais modifié, corrections dans une couche à part :
+      décision #52.
 
 44. **Prestations : la couche entre le pointage brut et la paie — calculée,
     corrigée (motif obligatoire), validée, jamais en modifiant le pointage.**
@@ -1523,6 +1523,44 @@ Cible : PME de 20-100 employés par site.
       passe toujours. À la mise en ligne des apps web : poser `CORS_ORIGINS`
       puis couper localhost.
 
+52. **Pointage brut inaltérable, corrections dans une couche à part (spec
+    paie).** `time_entries` est en ajout seul, garanti par la base : un
+    trigger Postgres (`time_entries_append_only`, migration
+    `20261207140000_time_entry_corrections`) refuse tout `UPDATE`/`DELETE`.
+    Seule exception, la purge du seed de démo, qui pose
+    `SET LOCAL checkin.allow_time_entry_purge = 'on'` dans sa transaction
+    (tout script qui supprime des pointages doit faire de même).
+    - **`TimeEntryCorrection`** (`time_entry_corrections`, une au plus par
+      pointage) : `void` (pointage écarté — double scan, erreur) ou `replace`
+      (un nouveau pointage `manual_by_manager` à la bonne heure le remplace,
+      `replacementEntryId`). Motif obligatoire, auteur, date.
+      `TimeEntryCorrectionsService` : `POST /time-entries/:id/correct`
+      (heure locale du site sur le jour du pointage, « le lendemain » pour une
+      nuit, type modifiable ; refus d'une heure future ou d'une correction
+      qui ne change rien), `/void`, `/restore` (supprime la correction et
+      écarte le remplaçant ; 409 si le remplaçant a lui-même été corrigé),
+      `GET /time-entries/day` (tous les pointages d'un employé un jour, avec
+      leurs corrections). Admin/manager, périmètre `ensureTimeEntry` /
+      `ensureSite` (décision #36). L'ancien `PATCH /time-entries/:id`
+      (`isEdited`, `editReason`) est supprimé ; ces colonnes restent pour
+      les données historiques.
+    - **Tout calcul ignore un pointage corrigé** : `ACTIVE_ENTRY`
+      (`time-entries/active-entry.ts`, `correction: { is: null }`) dans
+      chaque lecture de pointages qui alimente un calcul (présence, prochain
+      type de la tablette, site GPS, historique employé, tableau de bord,
+      prestations et anomalies). Un remplaçant est un pointage normal.
+    - **`AuditLog` sur chaque geste manager sur le pointage** :
+      `time_entry_corrected` / `_voided` / `_restored` (avant / après),
+      `time_entry_manual_created`, `time_entry_regularized` (décision #44) —
+      dans la même transaction que l'écriture.
+    - web-manager : dialogue **Pointages** (`TimeEntriesDialog`) depuis
+      Prestations (« Voir les pointages » sur une anomalie, icône horloge sur
+      une ligne prestée d'un magasin au pointage) : pointages du jour,
+      corrigés barrés avec leur motif, Corriger / Écarter / Restaurer, puis
+      recalcul du jour. Lecture seule si le mois du magasin est clôturé
+      (décision #45). checkin-mobile : « corrigé par votre manager » dans
+      l'historique de l'employé (`isCorrection`).
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.
@@ -1686,9 +1724,9 @@ reste "à faire".
 1. Pas de révocation de session côté backend (voir logout ci-dessus) — à
    traiter avant toute exigence de sécurité plus stricte (déconnexion à
    distance, expiration forcée)
-2. `AuditLog` n'est écrit que par la publication malgré des alertes de
-   conformité (décision #39) — toujours rien pour le pointage, alors que c'est
-   pertinent pour l'exigence légale de traçabilité (2027)
+2. `AuditLog` : écrit pour la conformité (#39), les codes de paie (#43), la
+   clôture et l'export (#45, #46) et chaque geste manager sur le pointage
+   (#52) — pas encore pour les autres actions (planning, équipe, réglages)
 3. Consultation par l'employé de ses propres pointages : faite (Profil de
    checkin-mobile, carte « Mes pointages » — `TimeEntryHistory`, mois par
    mois, heures travaillées par jour pauses déduites, `lib/timeEntryHistory.ts`).

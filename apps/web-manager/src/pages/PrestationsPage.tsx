@@ -1,19 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  AlertTriangle,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  FileDown,
-  History,
-  Lock,
-  Pencil,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileDown, History, Lock, Pencil, Plus, RefreshCw, RotateCcw, X, Clock } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type {
   PayCodeDefinition,
@@ -31,6 +18,7 @@ import { SiteSelect } from '../components/SiteSelect';
 import { dialogStyles } from '../components/ContractDialog';
 import { PayrollExportDialog } from '../components/PayrollExportDialog';
 import { RegularizeDialog } from '../components/RegularizeDialog';
+import { TimeEntriesDialog } from '../components/TimeEntriesDialog';
 
 const NO_ENTRIES: WorkEntry[] = [];
 const NO_ANOMALIES: WorkEntryAnomaly[] = [];
@@ -113,6 +101,9 @@ export function PrestationsPage() {
   const [historyOf, setHistoryOf] = useState<WorkEntry | null>(null);
   const [exportFor, setExportFor] = useState<PayPeriod | null>(null);
   const [regularizing, setRegularizing] = useState<WorkEntryAnomaly | null>(null);
+  // Fenêtre « Pointages » : les pointages bruts d'un jour et leurs
+  // corrections (décision #52).
+  const [entriesOf, setEntriesOf] = useState<{ userId: string; siteId: string; date: string; name: string } | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.workEntries });
 
@@ -208,6 +199,15 @@ export function PrestationsPage() {
         {!handled && prest ? (
           <button className="btn" style={styles.linkButton} onClick={() => setOvertime({ anomaly: a, entry: prest })}>
             Reconnaître des heures sup
+          </button>
+        ) : null}
+        {a.siteId && a.kind !== 'shift_without_clock_in' ? (
+          <button
+            className="btn"
+            style={styles.linkButton}
+            onClick={() => setEntriesOf({ userId: a.userId, siteId: a.siteId, date: a.date, name: a.name })}
+          >
+            Voir les pointages
           </button>
         ) : null}
         {(a.kind === 'shift_without_clock_in' || a.kind === 'missing_clock_out') && !handled && !locked ? (
@@ -401,7 +401,15 @@ export function PrestationsPage() {
                             {e.status === 'draft' ? 'brouillon' : e.status === 'validated' ? 'validé' : 'écarté'}
                           </span>
                         </td>
-                        <td style={{ ...styles.td, width: 110, textAlign: 'right' }}>
+                        <td style={{ ...styles.td, width: 140, textAlign: 'right' }}>
+                          {e.siteId && def?.family === 'worked' && sourceOf(e.siteId) === 'clock' ? (
+                            <IconButton
+                              title="Voir et corriger les pointages de ce jour"
+                              onClick={() => setEntriesOf({ userId: e.userId, siteId: e.siteId!, date: e.date.slice(0, 10), name: group.name })}
+                            >
+                              <Clock size={13} />
+                            </IconButton>
+                          ) : null}
                           {lockedFor(e.siteId) ? null : e.status === 'draft' ? (
                             <>
                               <IconButton title="Valider" onClick={() => void run(() => apiClient.validateWorkEntries([e.id]), 'Validation impossible')}>
@@ -521,6 +529,18 @@ export function PrestationsPage() {
           anomaly={regularizing}
           onClose={() => setRegularizing(null)}
           onDone={async (message) => {
+            setNotice(message);
+            await refresh();
+          }}
+        />
+      ) : null}
+
+      {entriesOf ? (
+        <TimeEntriesDialog
+          {...entriesOf}
+          locked={lockedFor(entriesOf.siteId)}
+          onClose={() => setEntriesOf(null)}
+          onChanged={async (message) => {
             setNotice(message);
             await refresh();
           }}

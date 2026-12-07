@@ -352,8 +352,10 @@ describe('WorkEntriesService', () => {
     beforeEach(() => {
       prisma.site.findFirst.mockResolvedValue(site);
       prisma.user.findFirst.mockResolvedValue({ id: 'u-3' });
-      prisma.timeEntry.create = jest.fn();
+      prisma.timeEntry.create = jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: `te-${data.type}`, ...data }));
       prisma.timeEntry.findFirst = jest.fn().mockResolvedValue(null);
+      prisma.auditLog = { create: jest.fn() };
+      (prisma as Record<string, unknown>).$transaction = jest.fn((fn: (tx: unknown) => unknown) => fn(prisma));
     });
 
     it('adds the forgotten departure as a manual clock-out, never touching the original, then recomputes the day', async () => {
@@ -380,6 +382,9 @@ describe('WorkEntriesService', () => {
         },
       });
       expect(realtime.emitToCompany).toHaveBeenCalledWith('company-a', 'time-entries:changed');
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'time_entry_regularized', targetId: 'te-clock_out', actorId: 'manager-1' }),
+      });
     });
 
     it('places a departure earlier than the arrival on the next day (night shift)', async () => {

@@ -490,6 +490,39 @@ export interface TimeEntry {
   source: TimeEntrySource;
   isEdited: boolean;
   editReason?: string;
+  // Pointage saisi par un manager pour en corriger un autre (décision #52).
+  isCorrection?: boolean;
+}
+
+// Une journée de pointages d'un employé, avec la couche de corrections
+// (GET /time-entries/day, managers).
+export interface TimeEntryDayItem {
+  id: string;
+  type: TimeEntryType;
+  timestamp: string;
+  source: TimeEntrySource;
+  // Pointage du lendemain (départ d'un shift de nuit).
+  nextDay: boolean;
+  deviceLabel: string | null;
+  createdByName: string | null;
+  creationReason: string | null;
+  recordedAt: string;
+  // Ce pointage corrige celui-ci.
+  replacesEntryId: string | null;
+  // Ce pointage ne compte plus : écarté, ou remplacé par replacementEntryId.
+  correction: {
+    kind: 'void' | 'replace';
+    reason: string;
+    replacementEntryId: string | null;
+    byName: string | null;
+    at: string;
+  } | null;
+}
+
+export interface TimeEntryDay {
+  timezone: string;
+  date: string;
+  entries: TimeEntryDayItem[];
 }
 
 export interface Shift {

@@ -14,6 +14,8 @@ describe('TimeEntriesService', () => {
     siteDevice: { findFirst: jest.Mock };
     timeEntry: { create: jest.Mock; findMany: jest.Mock; findFirst: jest.Mock; update: jest.Mock };
     shiftAssignment: { findFirst: jest.Mock };
+    auditLog: { create: jest.Mock };
+    $transaction: jest.Mock;
   };
   let usersService: { resolveByPin: jest.Mock; verifyPin: jest.Mock };
   let rotatingQrService: { decodePayload: jest.Mock; verifyCode: jest.Mock };
@@ -31,7 +33,10 @@ describe('TimeEntriesService', () => {
         update: jest.fn(),
       },
       shiftAssignment: { findFirst: jest.fn().mockResolvedValue(null) },
+      auditLog: { create: jest.fn() },
+      $transaction: jest.fn(),
     };
+    prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
     usersService = { resolveByPin: jest.fn(), verifyPin: jest.fn() };
     rotatingQrService = { decodePayload: jest.fn(), verifyCode: jest.fn() };
     realtime = { emitToCompany: jest.fn() };
@@ -121,7 +126,7 @@ describe('TimeEntriesService', () => {
       await service.createFromDevice(device, { source: 'pin_code', userId: 'user-1', pin: '4321' });
 
       expect(prisma.timeEntry.findFirst).toHaveBeenCalledWith({
-        where: { userId: 'user-1', siteId: 'site-a', type: { in: ['clock_in', 'clock_out'] } },
+        where: { correction: { is: null }, userId: 'user-1', siteId: 'site-a', type: { in: ['clock_in', 'clock_out'] } },
         orderBy: { timestamp: 'desc' },
         select: { type: true, timestamp: true },
       });
@@ -393,7 +398,7 @@ describe('TimeEntriesService', () => {
     it('stamps the entry with manual_by_manager, createdBy and creationReason', async () => {
       prisma.site.findFirst.mockResolvedValue({ id: 'site-a', companyId: 'company-a' });
       prisma.user.findFirst.mockResolvedValue({ id: 'user-1', companyId: 'company-a' });
-      prisma.timeEntry.create.mockResolvedValue({ id: 'entry-1' });
+      prisma.timeEntry.create.mockResolvedValue({ id: 'entry-1', timestamp: new Date('2026-09-01T07:00:00Z') });
 
       await service.createManual(manager, {
         userId: 'user-1',
@@ -407,6 +412,14 @@ describe('TimeEntriesService', () => {
           source: 'manual_by_manager',
           createdBy: 'manager-1',
           creationReason: 'Badge perdu',
+        }),
+      });
+      expect(prisma.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          companyId: 'company-a',
+          actorId: 'manager-1',
+          action: 'time_entry_manual_created',
+          targetId: 'entry-1',
         }),
       });
     });
@@ -436,37 +449,6 @@ describe('TimeEntriesService', () => {
 
       const call = prisma.timeEntry.findMany.mock.calls[0][0];
       expect(call.where.userId).toBe('user-2');
-    });
-  });
-
-  describe('update', () => {
-    it('blocks correcting an entry from another company', async () => {
-      prisma.timeEntry.findFirst.mockResolvedValue(null);
-
-      await expect(
-        service.update('company-a', 'manager-1', 'entry-of-company-b', {
-          editReason: 'Oubli de pointage',
-        }),
-      ).rejects.toThrow(NotFoundException);
-      expect(prisma.timeEntry.update).not.toHaveBeenCalled();
-    });
-
-    it('marks the entry isEdited with editedBy and editReason', async () => {
-      prisma.timeEntry.findFirst.mockResolvedValue({ id: 'entry-1' });
-      prisma.timeEntry.update.mockResolvedValue({ id: 'entry-1' });
-
-      await service.update('company-a', 'manager-1', 'entry-1', {
-        editReason: 'Oubli de pointage',
-      });
-
-      expect(prisma.timeEntry.update).toHaveBeenCalledWith({
-        where: { id: 'entry-1' },
-        data: expect.objectContaining({
-          isEdited: true,
-          editedBy: 'manager-1',
-          editReason: 'Oubli de pointage',
-        }),
-      });
     });
   });
 
@@ -518,7 +500,7 @@ describe('TimeEntriesService', () => {
       const result = await service.getPresence('company-a', 'site-a', now);
 
       expect(prisma.timeEntry.findMany).toHaveBeenLastCalledWith(
-        expect.objectContaining({ where: { siteId: 'site-a', timestamp: { gte: at('2026-08-31T22:00:00.000Z') } } }),
+        expect.objectContaining({ where: { correction: { is: null }, siteId: 'site-a', timestamp: { gte: at('2026-08-31T22:00:00.000Z') } } }),
       );
       expect(result).toEqual([
         expect.objectContaining({
@@ -560,6 +542,7 @@ describe('TimeEntriesService', () => {
 
       // Minuit local (2026-08-31T22:00Z) moins 16 h.
       expect(prisma.timeEntry.findMany.mock.calls[0][0].where).toEqual({
+        correction: { is: null },
         siteId: 'site-a',
         type: { in: ['clock_in', 'clock_out'] },
         timestamp: { gte: at('2026-08-31T06:00:00.000Z') },
@@ -617,7 +600,7 @@ describe('TimeEntriesService', () => {
       const [result] = await service.getPresence('company-a', 'site-a', now);
 
       expect(prisma.timeEntry.findMany).toHaveBeenLastCalledWith(
-        expect.objectContaining({ where: { siteId: 'site-a', timestamp: { gte: at('2026-08-31T20:00:00.000Z') } } }),
+        expect.objectContaining({ where: { correction: { is: null }, siteId: 'site-a', timestamp: { gte: at('2026-08-31T20:00:00.000Z') } } }),
       );
       expect(result.status).toBe('left');
       expect(result.entries.map((e) => e.type)).toEqual(['clock_in', 'clock_out']);

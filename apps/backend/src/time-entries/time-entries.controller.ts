@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantScopeGuard } from '../auth/tenant-scope.guard';
@@ -12,7 +12,8 @@ import { TimeEntriesService } from './time-entries.service';
 import { CreateDeviceTimeEntryDto } from './dto/create-device-time-entry.dto';
 import { CreateSelfTimeEntryDto } from './dto/create-self-time-entry.dto';
 import { CreateManualTimeEntryDto } from './dto/create-manual-time-entry.dto';
-import { UpdateTimeEntryDto } from './dto/update-time-entry.dto';
+import { CorrectTimeEntryDto, CorrectionReasonDto, TimeEntryDayQueryDto } from './dto/correct-time-entry.dto';
+import { TimeEntryCorrectionsService } from './time-entry-corrections.service';
 import { FindTimeEntriesQueryDto } from './dto/find-time-entries-query.dto';
 import { ScanRotatingQrDto } from './dto/scan-rotating-qr.dto';
 
@@ -22,6 +23,7 @@ export class TimeEntriesController {
   constructor(
     private readonly timeEntriesService: TimeEntriesService,
     private readonly siteScope: SiteScopeService,
+    private readonly corrections: TimeEntryCorrectionsService,
   ) {}
 
   // Appelé par checkin-pos — badge_scan / pin_code, device authentifié.
@@ -64,15 +66,41 @@ export class TimeEntriesController {
     return this.timeEntriesService.findAll(user, query);
   }
 
-  @Patch(':id')
+  // ---- Corrections (décision #52) : le pointage brut n'est jamais modifié.
+
+  // Pointages d'un employé sur une journée, avec leurs corrections.
+  @Get('day')
   @UseGuards(JwtAuthGuard, TenantScopeGuard, RolesGuard)
   @Roles('admin', 'manager')
-  async update(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() dto: UpdateTimeEntryDto,
-  ) {
+  async day(@CurrentUser() user: AuthenticatedUser, @Query() query: TimeEntryDayQueryDto) {
+    await this.siteScope.ensureSite(user, query.siteId);
+    return this.corrections.day(user.companyId, query.userId, query.siteId, query.date);
+  }
+
+  // Remplace un pointage par un pointage manuel (heure et/ou type corrigés).
+  @Post(':id/correct')
+  @UseGuards(JwtAuthGuard, TenantScopeGuard, RolesGuard)
+  @Roles('admin', 'manager')
+  async correct(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: CorrectTimeEntryDto) {
     await this.siteScope.ensureTimeEntry(user, id);
-    return this.timeEntriesService.update(user.companyId, user.userId, id, dto);
+    return this.corrections.correct(user, id, dto);
+  }
+
+  // Écarte un pointage (il ne compte plus).
+  @Post(':id/void')
+  @UseGuards(JwtAuthGuard, TenantScopeGuard, RolesGuard)
+  @Roles('admin', 'manager')
+  async void(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: CorrectionReasonDto) {
+    await this.siteScope.ensureTimeEntry(user, id);
+    return this.corrections.void(user, id, dto.reason);
+  }
+
+  // Annule la correction d'un pointage : l'original compte de nouveau.
+  @Post(':id/restore')
+  @UseGuards(JwtAuthGuard, TenantScopeGuard, RolesGuard)
+  @Roles('admin', 'manager')
+  async restore(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: CorrectionReasonDto) {
+    await this.siteScope.ensureTimeEntry(user, id);
+    return this.corrections.restore(user, id, dto.reason);
   }
 }

@@ -119,7 +119,7 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
                       <Text style={styles.entryTime}>{time(entry.timestamp)}</Text>
                       <Text style={styles.entryMeta}>
                         {type.label} · {SOURCE_LABELS[entry.source] ?? entry.source}
-                        {entry.isEdited ? ' · modifié' : ''}
+                        {entry.isCorrection ? ' · corrigé par votre manager' : entry.isEdited ? ' · modifié' : ''}
                       </Text>
                     </View>
                   );

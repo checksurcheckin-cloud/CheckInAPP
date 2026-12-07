@@ -201,7 +201,12 @@ async function main() {
   const siteIds = sites.map((s) => s.id);
   const employeeIds = employees.map((e) => e.id);
 
-  await prisma.timeEntry.deleteMany({ where: { siteId: { in: siteIds } } });
+  // Les pointages sont protégés par un trigger (décision #52) : la purge d'un
+  // jeu de démo doit l'autoriser explicitement, dans la même transaction.
+  await prisma.$transaction([
+    prisma.$executeRawUnsafe("SET LOCAL checkin.allow_time_entry_purge = 'on'"),
+    prisma.timeEntry.deleteMany({ where: { siteId: { in: siteIds } } }),
+  ]);
   const oldShifts = await prisma.shift.findMany({ where: { siteId: { in: siteIds } }, select: { id: true } });
   const oldShiftIds = oldShifts.map((s) => s.id);
   const oldAssignments = await prisma.shiftAssignment.findMany({

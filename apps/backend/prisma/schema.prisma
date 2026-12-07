@@ -164,15 +164,16 @@ model Company {
   planningMode         PlanningMode @default(free) @map("planning_mode")
   createdAt            DateTime     @default(now()) @map("created_at")
 
-  sites           Site[]
-  users           User[]
-  auditLogs       AuditLog[]
-  absences        Absence[]
-  payCodeMappings PayCodeMapping[]
-  workEntries     WorkEntry[]
-  payPeriods      PayPeriod[]
-  payrollExports  PayrollExport[]
-  subscription    Subscription?
+  sites                Site[]
+  users                User[]
+  timeEntryCorrections TimeEntryCorrection[]
+  auditLogs            AuditLog[]
+  absences             Absence[]
+  payCodeMappings      PayCodeMapping[]
+  workEntries          WorkEntry[]
+  payPeriods           PayPeriod[]
+  payrollExports       PayrollExport[]
+  subscription         Subscription?
 
   @@map("companies")
 }
@@ -267,6 +268,7 @@ model User {
   timeEntries           TimeEntry[]           @relation("UserTimeEntries")
   editedTimeEntries     TimeEntry[]           @relation("EditedByManager")
   createdTimeEntries    TimeEntry[]           @relation("CreatedByManager")
+  timeEntryCorrections  TimeEntryCorrection[]
   shiftAssignments      ShiftAssignment[]
   shiftOfferCandidacies ShiftOfferCandidate[]
   shiftApplications     ShiftApplication[]
@@ -302,26 +304,33 @@ model SiteDevice {
 }
 
 model TimeEntry {
-  id             String          @id @default(uuid())
-  userId         String          @map("user_id")
-  user           User            @relation("UserTimeEntries", fields: [userId], references: [id])
-  siteId         String          @map("site_id")
-  site           Site            @relation(fields: [siteId], references: [id])
-  deviceId       String?         @map("device_id")
-  device         SiteDevice?     @relation(fields: [deviceId], references: [id])
+  id             String               @id @default(uuid())
+  userId         String               @map("user_id")
+  user           User                 @relation("UserTimeEntries", fields: [userId], references: [id])
+  siteId         String               @map("site_id")
+  site           Site                 @relation(fields: [siteId], references: [id])
+  deviceId       String?              @map("device_id")
+  device         SiteDevice?          @relation(fields: [deviceId], references: [id])
   type           TimeEntryType
   timestamp      DateTime
-  geoLat         Decimal?        @map("geo_lat")
-  geoLng         Decimal?        @map("geo_lng")
+  geoLat         Decimal?             @map("geo_lat")
+  geoLng         Decimal?             @map("geo_lng")
   source         TimeEntrySource
-  createdBy      String?         @map("created_by")
-  createdByUser  User?           @relation("CreatedByManager", fields: [createdBy], references: [id])
-  creationReason String?         @map("creation_reason")
-  isEdited       Boolean         @default(false) @map("is_edited")
-  editedBy       String?         @map("edited_by")
-  editedByUser   User?           @relation("EditedByManager", fields: [editedBy], references: [id])
-  editReason     String?         @map("edit_reason")
-  createdAt      DateTime        @default(now()) @map("created_at")
+  createdBy      String?              @map("created_by")
+  createdByUser  User?                @relation("CreatedByManager", fields: [createdBy], references: [id])
+  creationReason String?              @map("creation_reason")
+  isEdited       Boolean              @default(false) @map("is_edited")
+  editedBy       String?              @map("edited_by")
+  editedByUser   User?                @relation("EditedByManager", fields: [editedBy], references: [id])
+  editReason     String?              @map("edit_reason")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  // Couche de corrections (décision #52) : le pointage lui-même n'est jamais
+  // modifié (un trigger Postgres refuse UPDATE et DELETE). `correction` =
+  // ce pointage a été écarté ou remplacé ; `replaces` = ce pointage est la
+  // version corrigée d'un autre. isEdited / editedBy / editReason : ancien
+  // mécanisme de modification directe, plus jamais écrits.
+  correction     TimeEntryCorrection? @relation("CorrectedEntry")
+  replaces       TimeEntryCorrection? @relation("ReplacementEntry")
 
   @@map("time_entries")
 }
@@ -770,4 +779,34 @@ model AccountToken {
 
   @@index([userId, type])
   @@map("account_tokens")
+}
+
+enum TimeEntryCorrectionKind {
+  // Écarté : le pointage ne compte plus (double scan, mauvaise personne).
+  void
+  // Remplacé : un pointage manuel avec la bonne heure / le bon type le
+  // remplace (replacementEntryId).
+  replace
+}
+
+// Correction d'un pointage brut, sans jamais le modifier : le pointage
+// d'origine reste en base tel qu'enregistré, cette ligne dit qu'il ne compte
+// plus (et par quoi il est remplacé). Une ligne par pointage corrigé ;
+// restaurer l'original supprime la ligne. Tout est tracé dans AuditLog.
+model TimeEntryCorrection {
+  id                 String                  @id @default(uuid())
+  companyId          String                  @map("company_id")
+  company            Company                 @relation(fields: [companyId], references: [id])
+  timeEntryId        String                  @unique @map("time_entry_id")
+  timeEntry          TimeEntry               @relation("CorrectedEntry", fields: [timeEntryId], references: [id], onDelete: Cascade)
+  kind               TimeEntryCorrectionKind
+  replacementEntryId String?                 @unique @map("replacement_entry_id")
+  replacementEntry   TimeEntry?              @relation("ReplacementEntry", fields: [replacementEntryId], references: [id], onDelete: Cascade)
+  reason             String
+  createdBy          String                  @map("created_by")
+  createdByUser      User                    @relation(fields: [createdBy], references: [id])
+  createdAt          DateTime                @default(now()) @map("created_at")
+
+  @@index([companyId])
+  @@map("time_entry_corrections")
 }

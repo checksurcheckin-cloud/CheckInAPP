@@ -8,6 +8,7 @@ import { TimeEntriesService } from '../time-entries/time-entries.service';
 import { ComplianceService } from '../compliance/compliance.service';
 import { StaffingNeedsService, localSlot, sameNeed } from '../staffing-needs/staffing-needs.service';
 import { addDaysToDate, localDate, mondayOf, weekdayOfDate, zonedMidnight } from './dashboard-time';
+import { ACTIVE_ENTRY } from '../time-entries/active-entry';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -267,6 +268,7 @@ export class DashboardService {
       const earliest = Math.min(...lateCandidates.map((s) => s.startsAt.getTime()));
       const clockIns = await this.prisma.timeEntry.findMany({
         where: {
+          ...ACTIVE_ENTRY,
           siteId: { in: siteIds },
           type: 'clock_in',
           userId: { in: [...new Set(lateCandidates.flatMap((s) => s.assignments.map((a) => a.userId)))] },
@@ -491,6 +493,7 @@ export class DashboardService {
     const from = zonedMidnight(weekStart, timeZone);
     const entries = await this.prisma.timeEntry.findMany({
       where: {
+        ...ACTIVE_ENTRY,
         siteId: { in: siteIds },
         timestamp: { gte: new Date(from.getTime() - MAX_OPEN_SESSION_HOURS * HOUR), lte: now },
       },

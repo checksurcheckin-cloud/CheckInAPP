@@ -8,6 +8,7 @@ import { addDaysToDate, localDate, weekdayOfDate, zonedMidnight } from '../dashb
 import { PAY_CODE_CATALOG } from '../pay-codes/pay-code-catalog';
 import { ClockEvent, MAX_SESSION_HOURS, buildSessions, sessionMinutes, toHours } from './work-compute';
 import { CreateWorkEntryDto, RegularizeDto, UpdateWorkEntryDto, WorkEntryRangeDto } from './dto/work-entry.dto';
+import { ACTIVE_ENTRY } from '../time-entries/active-entry';
 
 const HOUR = 3_600_000;
 const MAX_RANGE_DAYS = 62;
@@ -436,24 +437,40 @@ export class WorkEntriesService {
       const [h, m] = hhmm.split(':').map(Number);
       return new Date(midnight + (h * 60 + m) * 60_000);
     };
+    // Pointage ajouté par le manager : tracé dans le journal d'audit, dans la
+    // même transaction (décision #52).
     const manual = (type: 'clock_in' | 'clock_out', timestamp: Date) =>
-      this.prisma.timeEntry.create({
-        data: {
-          userId: dto.userId,
-          siteId: dto.siteId,
-          type,
-          timestamp,
-          source: 'manual_by_manager',
-          createdBy: user.userId,
-          creationReason: dto.comment.trim(),
-        },
+      this.prisma.$transaction(async (tx) => {
+        const created = await tx.timeEntry.create({
+          data: {
+            userId: dto.userId,
+            siteId: dto.siteId,
+            type,
+            timestamp,
+            source: 'manual_by_manager',
+            createdBy: user.userId,
+            creationReason: dto.comment.trim(),
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            companyId: user.companyId,
+            actorId: user.userId,
+            action: 'time_entry_regularized',
+            targetTable: 'time_entries',
+            targetId: created.id,
+            payload: { userId: dto.userId, siteId: dto.siteId, type, timestamp: timestamp.toISOString(), reason: dto.comment.trim(), anomaly: dto.action },
+          },
+        });
+        return created;
       });
 
     if (dto.action === 'clock_out') {
       // Le départ oublié : la dernière arrivée de ce jour-là restée ouverte.
       const dayEnd = midnight + 24 * HOUR;
       const events = await this.prisma.timeEntry.findMany({
-        where: { userId: dto.userId, siteId: dto.siteId, timestamp: { gte: new Date(midnight), lt: new Date(dayEnd + MAX_SESSION_HOURS * HOUR) } },
+        where: {
+          ...ACTIVE_ENTRY, userId: dto.userId, siteId: dto.siteId, timestamp: { gte: new Date(midnight), lt: new Date(dayEnd + MAX_SESSION_HOURS * HOUR) } },
         orderBy: { timestamp: 'asc' },
         select: { type: true, timestamp: true },
       });
@@ -480,7 +497,8 @@ export class WorkEntriesService {
         throw new BadRequestException(`Plus de ${MAX_SESSION_HOURS} h de présence : vérifiez les heures`);
       }
       const overlap = await this.prisma.timeEntry.findFirst({
-        where: { userId: dto.userId, timestamp: { gte: inAt, lte: outAt } },
+        where: {
+          ...ACTIVE_ENTRY, userId: dto.userId, timestamp: { gte: inAt, lte: outAt } },
       });
       if (overlap) throw new BadRequestException('Des pointages existent déjà sur ce créneau');
       await manual('clock_in', inAt);
@@ -533,6 +551,7 @@ export class WorkEntriesService {
     const [events, shifts, users] = await Promise.all([
       this.prisma.timeEntry.findMany({
         where: {
+          ...ACTIVE_ENTRY,
           siteId: { in: clockSiteIds },
           timestamp: { gte: new Date(start.getTime() - 2 * HOUR), lt: new Date(end.getTime() + MAX_SESSION_HOURS * HOUR) },
         },

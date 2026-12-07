@@ -14,9 +14,9 @@ import { AuthenticatedDevice } from '../site-devices/current-device.decorator';
 import { CreateDeviceTimeEntryDto } from './dto/create-device-time-entry.dto';
 import { CreateSelfTimeEntryDto } from './dto/create-self-time-entry.dto';
 import { CreateManualTimeEntryDto } from './dto/create-manual-time-entry.dto';
-import { UpdateTimeEntryDto } from './dto/update-time-entry.dto';
 import { FindTimeEntriesQueryDto } from './dto/find-time-entries-query.dto';
 import { ScanRotatingQrDto } from './dto/scan-rotating-qr.dto';
+import { ACTIVE_ENTRY } from './active-entry';
 
 const PRESENCE_TYPES: TimeEntryType[] = ['clock_in', 'clock_out'];
 // Au-delà, une arrivée sans départ n'est plus affichée comme une présence
@@ -159,7 +159,8 @@ export class TimeEntriesService {
     const now = new Date();
     if (type !== 'clock_in') {
       const last = await this.prisma.timeEntry.findFirst({
-        where: { userId: user.userId, site: { companyId: user.companyId } },
+        where: {
+          ...ACTIVE_ENTRY, userId: user.userId, site: { companyId: user.companyId } },
         orderBy: { timestamp: 'desc' },
         select: { siteId: true },
       });
@@ -214,16 +215,31 @@ export class TimeEntriesService {
       throw new NotFoundException('Utilisateur introuvable');
     }
 
-    const entry = await this.prisma.timeEntry.create({
-      data: {
-        userId: dto.userId,
-        siteId: dto.siteId,
-        type: dto.type,
-        timestamp: new Date(),
-        source: 'manual_by_manager',
-        createdBy: manager.userId,
-        creationReason: dto.creationReason,
-      },
+    // Pointage manuel = geste d'un manager : tracé dans le journal d'audit
+    // (décision #52), dans la même transaction.
+    const entry = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.timeEntry.create({
+        data: {
+          userId: dto.userId,
+          siteId: dto.siteId,
+          type: dto.type,
+          timestamp: new Date(),
+          source: 'manual_by_manager',
+          createdBy: manager.userId,
+          creationReason: dto.creationReason,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          companyId: manager.companyId,
+          actorId: manager.userId,
+          action: 'time_entry_manual_created',
+          targetTable: 'time_entries',
+          targetId: created.id,
+          payload: { userId: dto.userId, siteId: dto.siteId, type: dto.type, timestamp: created.timestamp.toISOString(), reason: dto.creationReason },
+        },
+      });
+      return created;
     });
 
     this.realtime.emitToCompany(manager.companyId, 'time-entries:changed');
@@ -236,6 +252,7 @@ export class TimeEntriesService {
 
     return this.prisma.timeEntry.findMany({
       where: {
+        ...ACTIVE_ENTRY,
         site: { companyId: requester.companyId },
         ...(targetUserId ? { userId: targetUserId } : {}),
         ...(query.from || query.to
@@ -248,30 +265,12 @@ export class TimeEntriesService {
           : {}),
       },
       orderBy: { timestamp: 'desc' },
-    });
-  }
-
-  async update(companyId: string, managerId: string, id: string, dto: UpdateTimeEntryDto) {
-    const entry = await this.prisma.timeEntry.findFirst({
-      where: { id, site: { companyId } },
-    });
-    if (!entry) {
-      throw new NotFoundException('Pointage introuvable');
-    }
-
-    const updated = await this.prisma.timeEntry.update({
-      where: { id },
-      data: {
-        ...(dto.type ? { type: dto.type } : {}),
-        ...(dto.timestamp ? { timestamp: new Date(dto.timestamp) } : {}),
-        isEdited: true,
-        editedBy: managerId,
-        editReason: dto.editReason,
-      },
-    });
-
-    this.realtime.emitToCompany(companyId, 'time-entries:changed');
-    return updated;
+      include: { replaces: { select: { id: true } } },
+    }).then((entries) =>
+      // `isCorrection` : pointage saisi par un manager pour en corriger un
+      // autre (l'original, écarté, n'est pas renvoyé).
+      entries.map(({ replaces, ...entry }) => ({ ...entry, isCorrection: replaces !== null })),
+    );
   }
 
   // Présents en ce moment + tous ceux qui ont pointé aujourd'hui (jour civil
@@ -295,7 +294,8 @@ export class TimeEntriesService {
     const lookback = new Date(dayStart.getTime() - MAX_OPEN_SESSION_HOURS * 3_600_000);
 
     const clockEntries = await this.prisma.timeEntry.findMany({
-      where: { siteId, type: { in: PRESENCE_TYPES }, timestamp: { gte: lookback } },
+      where: {
+        ...ACTIVE_ENTRY, siteId, type: { in: PRESENCE_TYPES }, timestamp: { gte: lookback } },
       orderBy: { timestamp: 'asc' },
       select: { userId: true, type: true, timestamp: true, source: true, geoLat: true, geoLng: true },
     });
@@ -322,7 +322,8 @@ export class TimeEntriesService {
       Math.min(dayStart.getTime(), ...[...windowStartByUser.values()].map((d) => d.getTime())),
     );
     const recentEntries = await this.prisma.timeEntry.findMany({
-      where: { siteId, timestamp: { gte: queryStart } },
+      where: {
+        ...ACTIVE_ENTRY, siteId, timestamp: { gte: queryStart } },
       orderBy: { timestamp: 'asc' },
       select: { userId: true, type: true, timestamp: true, source: true },
     });
@@ -413,7 +414,8 @@ export class TimeEntriesService {
   // départ de cette vieille session.
   private async nextClockType(userId: string, siteId: string, now: Date = new Date()): Promise<TimeEntryType> {
     const last = await this.prisma.timeEntry.findFirst({
-      where: { userId, siteId, type: { in: PRESENCE_TYPES } },
+      where: {
+        ...ACTIVE_ENTRY, userId, siteId, type: { in: PRESENCE_TYPES } },
       orderBy: { timestamp: 'desc' },
       select: { type: true, timestamp: true },
     });

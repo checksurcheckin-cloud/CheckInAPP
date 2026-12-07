@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TextInput, Pressable, FlatList, StyleSheet, ActivityIndicator } from 'react-native';
 import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
-import type { DeviceTimeEntryResult, KioskEmployee } from '@horaires/shared-types';
+import type { KioskEmployee } from '@horaires/shared-types';
 import { ApiError } from '@horaires/api-client';
-import { apiClient } from '../services/DeviceAuthService';
+import { apiClient, hasDeviceToken, useDeviceAuth } from '../services/DeviceAuthService';
+import { useOfflineQueue } from '../services/OfflineQueue';
+import { loadEmployees, saveEmployees } from '../lib/employeeCache';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { PinPad } from '../components/PinPad';
 import { ConfirmationOverlay } from '../components/ConfirmationOverlay';
 import { withPressedFeedback } from '../lib/pressedStyle';
@@ -11,10 +14,12 @@ import { withPressedFeedback } from '../lib/pressedStyle';
 type Props = { onDone: () => void };
 type Feedback =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string }
+  | { kind: 'queued'; name: string | null; time: string };
 
 const PIN_LENGTH = 4;
 const RETURN_DELAY_MS = 2500;
+const QUEUED_RETURN_DELAY_MS = 4000;
 // Un employé qui s'en va au milieu de la saisie ne doit pas laisser son nom
 // sélectionné sur le kiosk : retour au scan après 30s sans interaction.
 const IDLE_TIMEOUT_MS = 30_000;
@@ -39,11 +44,41 @@ export function PinEntryScreen({ onDone }: Props) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
+  const { isOffline } = useDeviceAuth();
+  const { clockIn } = useOfflineQueue();
+
+  // Hors connexion (ou serveur muet), la dernière liste reçue suffit à
+  // choisir son nom : le pointage part en file (décision #53).
   useEffect(() => {
+    let cancelled = false;
+    const fromCache = async (fallback: string) => {
+      const cached = await loadEmployees();
+      if (cancelled) return;
+      if (cached) setEmployees(cached);
+      else setLoadError(fallback);
+    };
+    if (isOffline || !hasDeviceToken()) {
+      void fromCache('Hors connexion : la liste des employés n’a pas encore été chargée sur cette tablette. Pointez avec le QR de votre téléphone.');
+      return () => {
+        cancelled = true;
+      };
+    }
     apiClient
       .getKioskEmployees()
-      .then(setEmployees)
-      .catch((err) => setLoadError(err instanceof ApiError ? err.message : 'Liste des employés indisponible'));
+      .then((list) => {
+        if (cancelled) return;
+        setEmployees(list);
+        void saveEmployees(list);
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && err.status < 500) setLoadError(err.message);
+        else void fromCache('Liste des employés indisponible');
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Chargée une fois à l'ouverture de l'écran.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -61,22 +96,24 @@ export function PinEntryScreen({ onDone }: Props) {
   const submit = async (employee: KioskEmployee, value: string) => {
     setIsSubmitting(true);
     setPinError(null);
-    try {
-      const result: DeviceTimeEntryResult = await apiClient.clockInWithPin(employee.id, value);
+    const outcome = await clockIn({ method: 'pin', userId: employee.id, pin: value });
+    setIsSubmitting(false);
+    if (outcome.kind === 'clock') {
       setFeedback({
         kind: 'clock',
-        type: result.type as 'clock_in' | 'clock_out',
-        name: `${result.employee.firstName} ${result.employee.lastName}`,
-        time: formatTime(result.timestamp),
+        type: outcome.result.type as 'clock_in' | 'clock_out',
+        name: `${outcome.result.employee.firstName} ${outcome.result.employee.lastName}`,
+        time: formatTime(outcome.result.timestamp),
       });
       setTimeout(onDone, RETURN_DELAY_MS);
-    } catch (err) {
+    } else if (outcome.kind === 'queued') {
+      setFeedback({ kind: 'queued', name: `${employee.firstName} ${employee.lastName}`, time: formatTime(outcome.capturedAt) });
+      setTimeout(onDone, QUEUED_RETURN_DELAY_MS);
+    } else {
       // Mauvais PIN : on reste sur le clavier pour réessayer (comme un login),
       // le blocage après 5 essais est géré côté serveur.
-      setPinError(err instanceof ApiError ? err.message : 'PIN incorrect');
+      setPinError(outcome.message);
       setPin('');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -103,6 +140,8 @@ export function PinEntryScreen({ onDone }: Props) {
             time={feedback.time}
             style={styles.fill}
           />
+        ) : feedback.kind === 'queued' ? (
+          <ConfirmationOverlay kind="queued" name={feedback.name} time={feedback.time} pinUnchecked style={styles.fill} />
         ) : (
           <ConfirmationOverlay kind="error" message={feedback.message} style={styles.fill} />
         )}
@@ -144,6 +183,7 @@ export function PinEntryScreen({ onDone }: Props) {
           <Pressable style={withPressedFeedback(styles.back)} onPress={onDone}>
             <Text style={styles.link}>‹ Retour au scan</Text>
           </Pressable>
+          <OfflineBanner />
           <Text style={styles.title}>Qui êtes-vous ?</Text>
           <Text style={styles.helper}>Choisissez votre nom, puis entrez votre code PIN.</Text>
           <TextInput

@@ -2,10 +2,10 @@ import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
-import type { DeviceTimeEntryResult } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
-import { apiClient, useDeviceAuth } from '../services/DeviceAuthService';
+import { useDeviceAuth } from '../services/DeviceAuthService';
+import { useOfflineQueue } from '../services/OfflineQueue';
 import { ConfirmationOverlay } from '../components/ConfirmationOverlay';
+import { OfflineBanner } from '../components/OfflineBanner';
 import { Viewfinder } from '../components/Viewfinder';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -13,9 +13,12 @@ type Props = { onNavigatePin: () => void };
 
 type Feedback =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; message: string }
+  | { kind: 'queued'; name: string | null; time: string; pinUnchecked: boolean };
 
 const FEEDBACK_DURATION_MS = 2500;
+// Le texte « hors connexion » est plus long à lire.
+const QUEUED_FEEDBACK_DURATION_MS = 4000;
 
 // Seule identification au scan : le QR rotatif affiché par le téléphone de
 // l'employé (checkin-mobile, encode { userId, code }) — pas de badge
@@ -39,15 +42,16 @@ function formatTime(iso: string): string {
 // même écran 2 à 3 secondes après chaque tentative, succès ou échec.
 export function KioskHomeScreen({ onNavigatePin }: Props) {
   const { session } = useDeviceAuth();
+  const { clockIn } = useOfflineQueue();
   const [permission, requestPermission] = useCameraPermissions();
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const isProcessing = useRef(false);
 
-  const resetAfterDelay = useCallback(() => {
+  const resetAfterDelay = useCallback((delay: number = FEEDBACK_DURATION_MS) => {
     setTimeout(() => {
       setFeedback(null);
       isProcessing.current = false;
-    }, FEEDBACK_DURATION_MS);
+    }, delay);
   }, []);
 
   const handleBarcodeScanned = useCallback(
@@ -61,21 +65,24 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
         return;
       }
 
-      try {
-        const result: DeviceTimeEntryResult = await apiClient.scanRotatingQr(data);
+      const outcome = await clockIn({ method: 'qr', payload: data });
+      if (outcome.kind === 'clock') {
         setFeedback({
           kind: 'clock',
-          type: result.type as 'clock_in' | 'clock_out',
-          name: `${result.employee.firstName} ${result.employee.lastName}`,
-          time: formatTime(result.timestamp),
+          type: outcome.result.type as 'clock_in' | 'clock_out',
+          name: `${outcome.result.employee.firstName} ${outcome.result.employee.lastName}`,
+          time: formatTime(outcome.result.timestamp),
         });
-      } catch (err) {
-        setFeedback({ kind: 'error', message: err instanceof ApiError ? err.message : 'Code non reconnu' });
-      } finally {
+        resetAfterDelay();
+      } else if (outcome.kind === 'queued') {
+        setFeedback({ kind: 'queued', name: outcome.name, time: formatTime(outcome.capturedAt), pinUnchecked: false });
+        resetAfterDelay(QUEUED_FEEDBACK_DURATION_MS);
+      } else {
+        setFeedback({ kind: 'error', message: outcome.message });
         resetAfterDelay();
       }
     },
-    [resetAfterDelay],
+    [clockIn, resetAfterDelay],
   );
 
   return (
@@ -107,6 +114,7 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
       </View>
 
       <View style={styles.infoPanel}>
+        <OfflineBanner />
         <Text style={styles.deviceLabel}>{session?.deviceLabel ?? 'Terminal'}</Text>
         <Text style={styles.headline}>Scannez pour pointer</Text>
         <Text style={styles.helper}>
@@ -127,6 +135,14 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
               type={feedback.type}
               name={feedback.name}
               time={feedback.time}
+              style={styles.fill}
+            />
+          ) : feedback.kind === 'queued' ? (
+            <ConfirmationOverlay
+              kind="queued"
+              name={feedback.name}
+              time={feedback.time}
+              pinUnchecked={feedback.pinUnchecked}
               style={styles.fill}
             />
           ) : (

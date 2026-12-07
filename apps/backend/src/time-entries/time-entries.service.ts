@@ -1,5 +1,13 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { TimeEntrySource, TimeEntryType } from '@prisma/client';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Prisma, TimeEntrySource, TimeEntryType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { RotatingQrService } from '../users/rotating-qr.service';
@@ -16,42 +24,47 @@ import { CreateSelfTimeEntryDto } from './dto/create-self-time-entry.dto';
 import { CreateManualTimeEntryDto } from './dto/create-manual-time-entry.dto';
 import { FindTimeEntriesQueryDto } from './dto/find-time-entries-query.dto';
 import { ScanRotatingQrDto } from './dto/scan-rotating-qr.dto';
+import { SyncOfflineTimeEntryDto } from './dto/sync-offline-time-entry.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ACTIVE_ENTRY } from './active-entry';
 
 const PRESENCE_TYPES: TimeEntryType[] = ['clock_in', 'clock_out'];
 // Au-delà, une arrivée sans départ n'est plus affichée comme une présence
 // (journée légale de 11 h maximum + marge pour un shift de nuit).
 const MAX_OPEN_SESSION_HOURS = 16;
+// Un pointage hors connexion envoyé plus tard que ça est refusé (décision #53).
+const MAX_OFFLINE_AGE_HOURS = 72;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type DeviceEntryResult = Awaited<ReturnType<TimeEntriesService['createFromDevice']>>;
+// Réponse de POST /time-entries/device/offline (shared-types : OfflineSyncResult).
+export type OfflineSyncResult = { status: 'accepted'; entry: DeviceEntryResult } | { status: 'rejected'; reason: string };
+
+// « PIN incorrect » reste tel quel (sigle), « Code expiré » devient « code expiré ».
+function lowerFirst(text: string): string {
+  return /^[A-ZÀ-Ý][a-zà-ÿ]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
 
 @Injectable()
 export class TimeEntriesService {
+  private readonly logger = new Logger(TimeEntriesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly usersService: UsersService,
     private readonly rotatingQrService: RotatingQrService,
     private readonly realtime: RealtimeGateway,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // Le kiosk n'a pas accès à /sites/:id/presence (réservé aux managers) pour
   // décider lui-même arrivée/départ — le serveur bascule donc automatiquement
   // clock_in/clock_out selon le dernier pointage de cet employé sur ce site.
   async createFromDevice(device: AuthenticatedDevice, dto: CreateDeviceTimeEntryDto) {
+    const existing = await this.findDeviceEntry(device, dto.clientEntryId);
+    if (existing) return existing;
     const user = await this.resolveDeviceUser(device, dto);
-    const type = await this.nextClockType(user.id, device.siteId);
-
-    const entry = await this.prisma.timeEntry.create({
-      data: {
-        userId: user.id,
-        siteId: device.siteId,
-        deviceId: device.deviceId,
-        type,
-        timestamp: new Date(),
-        source: dto.source,
-      },
-    });
-
-    this.realtime.emitToCompany(device.companyId, 'time-entries:changed');
-    return { ...entry, employee: { firstName: user.firstName, lastName: user.lastName } };
+    return this.recordDeviceEntry(device, user, dto.source, { clientEntryId: dto.clientEntryId });
   }
 
   // Modèle "Basic-Fit" : le téléphone de l'employé génère un QR rotatif
@@ -60,45 +73,60 @@ export class TimeEntriesService {
   // source qr_scan_own_phone + deviceId — laissé en place mais plus utilisé
   // par checkin-mobile depuis ce changement).
   async createFromRotatingQr(device: AuthenticatedDevice, dto: ScanRotatingQrDto) {
-    const { userId, code } = this.rotatingQrService.decodePayload(dto.payload);
+    const existing = await this.findDeviceEntry(device, dto.clientEntryId);
+    if (existing) return existing;
+    const user = await this.resolveQrUser(device, this.rotatingQrService.decodePayload(dto.payload));
+    return this.recordDeviceEntry(device, user, 'qr_scan_own_phone', { clientEntryId: dto.clientEntryId });
+  }
 
-    // RÈGLE CRITIQUE (voir CLAUDE.md) : le userId vient d'un payload scanné
-    // par un device, donc non fiable — on ne fait jamais confiance à un id
-    // brut sans le rescoper par companyId avant de vérifier/utiliser quoi
-    // que ce soit dessus.
-    const user = await this.prisma.user.findFirst({
-      where: { id: userId, companyId: device.companyId },
-      select: { id: true, firstName: true, lastName: true, ...CLOCK_IN_SETTINGS_SELECT },
-    });
-    if (!user) {
-      throw new UnauthorizedException('Code QR invalide');
+  // Pointage fait sur la tablette pendant une coupure réseau, envoyé à son
+  // retour (décision #53). Mêmes vérifications qu'en direct (PIN, QR à
+  // l'heure du scan, réglages de pointage), à l'heure reconstituée du scan.
+  // Un refus n'est pas une erreur HTTP : la tablette retire le pointage de sa
+  // file dans les deux cas — l'employé, parti depuis, est prévenu par une
+  // notification. Seule une panne (5xx, réseau) le laisse dans la file.
+  async syncOffline(device: AuthenticatedDevice, dto: SyncOfflineTimeEntryDto, now: Date = new Date()): Promise<OfflineSyncResult> {
+    const existing = await this.findDeviceEntry(device, dto.clientEntryId);
+    if (existing) return { status: 'accepted', entry: existing };
+
+    // Seul l'écart entre les deux heures de la tablette compte, rapporté à
+    // l'horloge du serveur (décision #4 : jamais l'heure du client).
+    const elapsed = Date.parse(dto.sentAt) - Date.parse(dto.capturedAt);
+    const at = new Date(now.getTime() - Math.max(0, elapsed));
+    let claimedUserId: string | undefined;
+    try {
+      if (elapsed < 0) {
+        throw new BadRequestException("heure du pointage incohérente (l'horloge de la tablette a été modifiée)");
+      }
+      if (elapsed > MAX_OFFLINE_AGE_HOURS * 3_600_000) {
+        throw new BadRequestException(`envoyé plus de ${MAX_OFFLINE_AGE_HOURS} h après le pointage`);
+      }
+      if (dto.method === 'qr') {
+        const decoded = this.rotatingQrService.decodePayload(dto.payload ?? '');
+        claimedUserId = decoded.userId;
+        const user = await this.resolveQrUser(device, decoded, at);
+        const entry = await this.recordDeviceEntry(device, user, 'qr_scan_own_phone', {
+          clientEntryId: dto.clientEntryId,
+          at,
+          offline: true,
+        });
+        return { status: 'accepted', entry };
+      }
+      claimedUserId = dto.userId;
+      const user = await this.resolveDeviceUser(device, { source: 'pin_code', userId: dto.userId, pin: dto.pin });
+      const entry = await this.recordDeviceEntry(device, user, 'pin_code', {
+        clientEntryId: dto.clientEntryId,
+        at,
+        offline: true,
+      });
+      return { status: 'accepted', entry };
+    } catch (err) {
+      if (!(err instanceof HttpException) || err.getStatus() >= 500) throw err;
+      const reason = err.message;
+      this.logger.warn(`Pointage hors connexion refusé (tablette ${device.deviceId}) : ${reason}`);
+      await this.notifyOfflineRejection(device, claimedUserId, at, reason);
+      return { status: 'rejected', reason };
     }
-    // Le QR rotatif est affiché par l'app mobile : pointage mobile coupé =>
-    // ce chemin aussi (décision #35). PIN et badge restent ouverts.
-    if (!resolveClockInSettings(user).mobileClockInEnabled) {
-      throw new ForbiddenException(MOBILE_CLOCK_IN_DISABLED_MESSAGE);
-    }
-
-    const isValid = await this.rotatingQrService.verifyCode(user.id, code);
-    if (!isValid) {
-      throw new UnauthorizedException('Code expiré ou invalide');
-    }
-
-    const type = await this.nextClockType(user.id, device.siteId);
-
-    const entry = await this.prisma.timeEntry.create({
-      data: {
-        userId: user.id,
-        siteId: device.siteId,
-        deviceId: device.deviceId,
-        type,
-        timestamp: new Date(),
-        source: 'qr_scan_own_phone',
-      },
-    });
-
-    this.realtime.emitToCompany(device.companyId, 'time-entries:changed');
-    return { ...entry, employee: { firstName: user.firstName, lastName: user.lastName } };
   }
 
   async createSelf(user: AuthenticatedUser, dto: CreateSelfTimeEntryDto) {
@@ -387,7 +415,97 @@ export class TimeEntriesService {
     });
   }
 
-  private async resolveDeviceUser(device: AuthenticatedDevice, dto: CreateDeviceTimeEntryDto) {
+  // Pointage déjà reçu sous ce même identifiant de tablette : renvoyé tel
+  // quel, jamais enregistré deux fois.
+  private async findDeviceEntry(device: AuthenticatedDevice, clientEntryId?: string) {
+    if (!clientEntryId) return null;
+    const entry = await this.prisma.timeEntry.findFirst({
+      where: { deviceId: device.deviceId, clientEntryId, site: { companyId: device.companyId } },
+      include: { user: { select: { firstName: true, lastName: true } } },
+    });
+    if (!entry) return null;
+    const { user, ...rest } = entry;
+    return { ...rest, employee: user };
+  }
+
+  private async recordDeviceEntry(
+    device: AuthenticatedDevice,
+    user: { id: string; firstName: string; lastName: string },
+    source: TimeEntrySource,
+    options: { clientEntryId?: string; at?: Date; offline?: boolean },
+  ) {
+    const at = options.at ?? new Date();
+    const type = await this.nextClockType(user.id, device.siteId, at);
+    try {
+      const entry = await this.prisma.timeEntry.create({
+        data: {
+          userId: user.id,
+          siteId: device.siteId,
+          deviceId: device.deviceId,
+          type,
+          timestamp: at,
+          source,
+          ...(options.clientEntryId ? { clientEntryId: options.clientEntryId } : {}),
+          ...(options.offline ? { capturedOffline: true } : {}),
+        },
+      });
+      this.realtime.emitToCompany(device.companyId, 'time-entries:changed');
+      return { ...entry, employee: { firstName: user.firstName, lastName: user.lastName } };
+    } catch (err) {
+      // Deux envois simultanés du même pointage : le second retrouve le premier.
+      if (options.clientEntryId && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const existing = await this.findDeviceEntry(device, options.clientEntryId);
+        if (existing) return existing;
+      }
+      throw err;
+    }
+  }
+
+  // `at` : heure du scan d'un pointage hors connexion — le code TOTP est
+  // vérifié à ce moment-là, pas à la réception.
+  private async resolveQrUser(device: AuthenticatedDevice, { userId, code }: { userId: string; code: string }, at?: Date) {
+    // RÈGLE CRITIQUE (voir CLAUDE.md) : le userId vient d'un payload scanné
+    // par un device, donc non fiable — on ne fait jamais confiance à un id
+    // brut sans le rescoper par companyId avant de vérifier/utiliser quoi
+    // que ce soit dessus.
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, companyId: device.companyId },
+      select: { id: true, firstName: true, lastName: true, ...CLOCK_IN_SETTINGS_SELECT },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Code QR invalide');
+    }
+    // Le QR rotatif est affiché par l'app mobile : pointage mobile coupé =>
+    // ce chemin aussi (décision #35). PIN et badge restent ouverts.
+    if (!resolveClockInSettings(user).mobileClockInEnabled) {
+      throw new ForbiddenException(MOBILE_CLOCK_IN_DISABLED_MESSAGE);
+    }
+    if (!(await this.rotatingQrService.verifyCode(user.id, code, at))) {
+      throw new UnauthorizedException('Code expiré ou invalide');
+    }
+    return user;
+  }
+
+  // Seulement à un employé réel de l'entreprise (le userId vient de la
+  // tablette) ; l'heure est écrite à l'heure du site.
+  private async notifyOfflineRejection(device: AuthenticatedDevice, userId: string | undefined, at: Date, reason: string) {
+    if (!userId || !UUID_PATTERN.test(userId)) return;
+    const [user, site] = await Promise.all([
+      this.prisma.user.findFirst({ where: { id: userId, companyId: device.companyId, status: 'active' }, select: { id: true } }),
+      this.prisma.site.findFirst({ where: { id: device.siteId, companyId: device.companyId }, select: { timezone: true } }),
+    ]);
+    if (!user) return;
+    const timeZone = site?.timezone ?? 'Europe/Brussels';
+    const day = new Intl.DateTimeFormat('fr-BE', { timeZone, weekday: 'short', day: 'numeric', month: 'short' }).format(at);
+    const time = new Intl.DateTimeFormat('fr-BE', { timeZone, hour: '2-digit', minute: '2-digit' }).format(at);
+    const when = `${day} à ${time}`;
+    await this.notifications.notifyOfflineClockRejected(user.id, when, lowerFirst(reason));
+  }
+
+  private async resolveDeviceUser(
+    device: AuthenticatedDevice,
+    dto: Pick<CreateDeviceTimeEntryDto, 'source' | 'badgeCode' | 'userId' | 'pin'>,
+  ) {
     if (dto.source === 'badge_scan') {
       const user = await this.prisma.user.findFirst({
         where: { badgeCode: dto.badgeCode, companyId: device.companyId },
@@ -412,10 +530,11 @@ export class TimeEntriesService {
   // ouverte plus de MAX_OPEN_SESSION_HOURS est un départ oublié (comme dans
   // getPresence) : le pointage suivant est une nouvelle arrivée, pas le
   // départ de cette vieille session.
+  // `now` : heure du pointage à créer — un pointage hors connexion
+  // (décision #53) ne regarde que ce qui le précède.
   private async nextClockType(userId: string, siteId: string, now: Date = new Date()): Promise<TimeEntryType> {
     const last = await this.prisma.timeEntry.findFirst({
-      where: {
-        ...ACTIVE_ENTRY, userId, siteId, type: { in: PRESENCE_TYPES } },
+      where: { ...ACTIVE_ENTRY, userId, siteId, type: { in: PRESENCE_TYPES }, timestamp: { lte: now } },
       orderBy: { timestamp: 'desc' },
       select: { type: true, timestamp: true },
     });

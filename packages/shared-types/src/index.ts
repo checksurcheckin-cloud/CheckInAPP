@@ -352,6 +352,8 @@ export interface ManagerDashboard {
     openShiftsTomorrow: number;
     // Mode « selon les besoins » seulement.
     needs: { today: { wanted: number; covered: number }; tomorrow: { wanted: number; covered: number } } | null;
+    // Tablettes de pointage muettes depuis plus de 10 min (décision #54).
+    devicesOffline: { deviceId: string; label: string; siteName: string; lastSeenAt: string }[];
   };
   toHandle: {
     approvals: number;
@@ -492,6 +494,8 @@ export interface TimeEntry {
   editReason?: string;
   // Pointage saisi par un manager pour en corriger un autre (décision #52).
   isCorrection?: boolean;
+  // Fait sur la tablette hors connexion, envoyé plus tard (décision #53).
+  capturedOffline?: boolean;
 }
 
 // Une journée de pointages d'un employé, avec la couche de corrections
@@ -507,6 +511,9 @@ export interface TimeEntryDayItem {
   createdByName: string | null;
   creationReason: string | null;
   recordedAt: string;
+  // Fait sur la tablette hors connexion : recordedAt = réception, plus tard
+  // que l'heure du pointage (décision #53).
+  capturedOffline: boolean;
   // Ce pointage corrige celui-ci.
   replacesEntryId: string | null;
   // Ce pointage ne compte plus : écarté, ou remplacé par replacementEntryId.
@@ -662,6 +669,21 @@ export interface DeviceTimeEntryResult extends TimeEntry {
   employee: { firstName: string; lastName: string };
 }
 
+// Pointage de la tablette mis en file pendant une coupure réseau, envoyé à
+// son retour (POST /time-entries/device/offline, décision #53). Les heures
+// sont celles de la tablette : le serveur n'en garde que l'écart.
+export type OfflineTimeEntryPayload = {
+  clientEntryId: string;
+  capturedAt: string;
+  sentAt: string;
+} & ({ method: 'qr'; payload: string } | { method: 'pin'; userId: string; pin: string });
+
+// Un refus (PIN faux, QR expiré…) n'est pas une erreur HTTP : le pointage
+// sort de la file dans les deux cas, l'employé est prévenu par notification.
+export type OfflineSyncResult =
+  | { status: 'accepted'; entry: DeviceTimeEntryResult }
+  | { status: 'rejected'; reason: string };
+
 // ---- checkin-mobile : QR rotatif (TOTP) affiché par le téléphone de
 // l'employé et scanné par checkin-pos — voir RotatingQrService côté backend ----
 
@@ -718,7 +740,10 @@ export type NotificationType =
   | 'application_accepted'
   | 'shift_available'
   | 'absence_approved'
-  | 'absence_rejected';
+  | 'absence_rejected'
+  | 'offline_clock_rejected'
+  | 'device_offline'
+  | 'device_online';
 
 export interface AppNotification {
   id: string;

@@ -1561,6 +1561,83 @@ Cible : PME de 20-100 employés par site.
       (décision #45). checkin-mobile : « corrigé par votre manager » dans
       l'historique de l'employé (`isCorrection`).
 
+53. **Pointage hors connexion sur la tablette : file d'attente, envoyée au
+    retour du réseau, revérifiée par le serveur.** checkin-pos
+    (`services/OfflineQueue.tsx`) garde un pointage qui ne peut pas partir
+    (réseau coupé, pas de réponse en 8 s — `timeoutMs` de l'`ApiClient` —,
+    erreur 5xx, jeton de la tablette expiré, démarrage sans réseau) et
+    l'envoie dans l'ordre des scans (`POST /time-entries/device/offline`,
+    un par un) dès la reconnexion (essai toutes les 30 s hors connexion).
+    - **Heure** : la tablette envoie l'heure du scan et celle de l'envoi,
+      toutes deux de SON horloge ; le serveur n'en garde que l'écart et le
+      retranche de sa propre heure (décision #4 : jamais l'heure absolue du
+      client — une tablette à l'heure fausse ne fausse pas le pointage).
+      Envoyé plus de 72 h après le scan, ou écart négatif = refusé.
+      `TimeEntry.capturedOffline` marque ces pointages (`createdAt` = réception).
+    - **Vérifications à l'envoi, à l'heure du scan** : QR rotatif vérifié à
+      cette heure-là (`RotatingQrService.verifyCode(…, at)`, fenêtre ± 2 pas
+      puisque l'heure est reconstituée), PIN (bcrypt, blocage après 5 échecs
+      comme en direct), réglage QR de l'employé (décision #35) ; arrivée ou
+      départ déduit des pointages qui le précèdent (`nextClockType(…, at)`).
+    - **Un refus n'est pas une erreur HTTP** (`{ status: 'rejected', reason }`)
+      : le pointage sort de la file, et l'employé — parti depuis — reçoit la
+      notification `offline_clock_rejected` (« Pointage non enregistré… Prévenez
+      votre manager », ouvre son Profil). Le manager voit ensuite l'anomalie
+      « shift sans pointage » dans Prestations et régularise (décision #44).
+      Seule une panne (5xx, réseau, 401 du jeton) laisse le pointage en file.
+    - **Jamais deux fois** : chaque pointage de la tablette porte un
+      `clientEntryId` (UUID choisi avant l'envoi, en direct comme en file,
+      unique avec `deviceId`) ; un renvoi renvoie le pointage déjà enregistré
+      — utile quand la réponse s'est perdue alors que le serveur avait reçu.
+    - **Sur la tablette** : file dans AsyncStorage (sans secret), PIN d'un
+      pointage en attente dans SecureStore, effacé à l'envoi ; un pointage
+      n'est jamais envoyé par une autre tablette que celle qui l'a pris.
+      Dernière session (site, nom) et annuaire du site (noms seulement,
+      `lib/employeeCache.ts`, rafraîchi toutes les heures) gardés pour
+      démarrer et choisir son nom au PIN sans réseau. Écran « Pointage
+      enregistré » gris (heure du scan, « sera envoyé dès le retour du
+      réseau », « votre PIN sera vérifié » pour un PIN — arrivée/départ et
+      validité inconnus à ce moment), bandeau « Hors connexion · N pointages
+      en attente d'envoi ». Tant que la file n'est pas vide, les nouveaux
+      pointages passent derrière (sinon arrivée/départ seraient déduits dans
+      le désordre).
+    - web-manager : « Pointé sur la tablette hors connexion, reçu à … » dans
+      la fenêtre Pointages (décision #52).
+    - Limites assumées : une horloge de tablette modifiée PENDANT la coupure
+      décale l'heure reconstituée ; un PIN faux n'est découvert qu'à l'envoi.
+
+54. **Tablette hors ligne : les managers du magasin sont prévenus — push +
+    cloche, et alerte sur l'Accueil de web-manager.**
+    - `DeviceMonitorService` (`site-devices`, toutes les minutes) : une
+      tablette déjà vue (`lastSeenAt` non nul) et muette depuis plus de 10 min
+      (`DEVICE_OFFLINE_AFTER_MS`, même seuil que la page Tablettes) déclenche
+      `device_offline` **seulement si quelqu'un doit pointer** : shift publié
+      et assigné en cours ou qui commence dans l'heure sur ce magasin. Pas
+      d'alerte la nuit ni magasin fermé (tablette éteinte = normal), ni pour
+      un magasin sans pointage (décision #47). Si un shift commence plus tard
+      pendant la coupure, l'alerte part à ce moment-là.
+    - Une seule alerte par coupure : `SiteDevice.offlineAlertedAt`, posé par
+      un `updateMany` conditionnel (jamais deux alertes, même avec plusieurs
+      instances). Au retour du signal de vie : `device_online` (« les
+      pointages gardés pendant la coupure sont envoyés », décision #53) et
+      remise à null.
+    - **Destinataires = les managers de CE magasin, ceux qui y travaillent en
+      priorité** (`recipientsFor`) : d'abord ceux qui y sont en shift en ce
+      moment ; sinon ceux qui y ont un shift plus tard dans la journée (heure
+      du site) ; sinon — aucun ne travaille ce jour-là — tous ses managers,
+      pour que l'alerte ne se perde pas. « Managers du magasin » = managers
+      cochés pour lui, managers sans magasin coché (tous) et admins
+      (décision #36), comptes actifs. Le « de nouveau en ligne » va aux mêmes
+      personnes que l'alerte (`SiteDevice.offlineAlertedUserIds`), à
+      personne d'autre. Notification de la cloche +
+      push de checkin-mobile — seul contenu propre aux managers dans l'app
+      mobile, sans écran ni onglet en plus (décision #31) ; pas de lien
+      (`NOTIFICATION_TARGET_TAB` = null).
+    - web-manager, Accueil (`today.devicesOffline` de `GET /dashboard`) :
+      bandeau « Tablette de pointage hors ligne » avec chaque tablette muette
+      des magasins qui pointent et depuis quand, lien vers Tablettes —
+      affiché à toute heure (consultation, pas d'interruption).
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

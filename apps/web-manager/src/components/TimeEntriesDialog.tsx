@@ -60,6 +60,12 @@ export function TimeEntriesDialog({
   const timeOf = (iso: string) =>
     new Date(iso).toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit', timeZone: timezone });
   const byId = new Map(entries.map((e) => [e.id, e]));
+  // Réception d'un pointage hors connexion : avec la date si ce n'est plus le
+  // même jour.
+  const receivedOf = (iso: string, capturedIso: string) => {
+    const day = (d: string) => new Date(d).toLocaleDateString('fr-BE', { day: 'numeric', month: 'short', timeZone: timezone });
+    return day(iso) === day(capturedIso) ? `à ${timeOf(iso)}` : `le ${day(iso)} à ${timeOf(iso)}`;
+  };
 
   return (
     <div style={s.overlay} onClick={onClose}>
@@ -128,6 +134,11 @@ export function TimeEntriesDialog({
                     </p>
                   ) : e.source === 'manual_by_manager' && e.creationReason ? (
                     <p style={styles.noteOk}>« {e.creationReason} »</p>
+                  ) : null}
+                  {e.capturedOffline ? (
+                    <p style={styles.noteOffline}>
+                      Pointé sur la tablette hors connexion, reçu {receivedOf(e.recordedAt, e.timestamp)}
+                    </p>
                   ) : null}
                 </li>
               );
@@ -298,6 +309,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
   note: { margin: `${spacing.xs}px 0 0`, fontSize: typography.sizes.xs, color: colors.textSecondary },
   noteOk: { margin: `${spacing.xs}px 0 0`, fontSize: typography.sizes.xs, color: colors.primary },
+  noteOffline: { margin: `${spacing.xs}px 0 0`, fontSize: typography.sizes.xs, color: colors.textSecondary },
   form: {
     display: 'flex',
     flexDirection: 'column',

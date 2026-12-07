@@ -16,6 +16,7 @@ import { CorrectTimeEntryDto, CorrectionReasonDto, TimeEntryDayQueryDto } from '
 import { TimeEntryCorrectionsService } from './time-entry-corrections.service';
 import { FindTimeEntriesQueryDto } from './dto/find-time-entries-query.dto';
 import { ScanRotatingQrDto } from './dto/scan-rotating-qr.dto';
+import { SyncOfflineTimeEntryDto } from './dto/sync-offline-time-entry.dto';
 
 @ApiTags('time-entries')
 @Controller('time-entries')
@@ -42,6 +43,15 @@ export class TimeEntriesController {
   @UseGuards(DeviceAuthGuard)
   scanRotatingQr(@CurrentDevice() device: AuthenticatedDevice, @Body() dto: ScanRotatingQrDto) {
     return this.timeEntriesService.createFromRotatingQr(device, dto);
+  }
+
+  // Appelé par checkin-pos au retour du réseau, pointage par pointage dans
+  // l'ordre de la file hors connexion (décision #53). Toujours 2xx pour un
+  // refus métier : { status: 'rejected', reason }.
+  @Post('device/offline')
+  @UseGuards(DeviceAuthGuard)
+  syncOffline(@CurrentDevice() device: AuthenticatedDevice, @Body() dto: SyncOfflineTimeEntryDto) {
+    return this.timeEntriesService.syncOffline(device, dto);
   }
 
   // Appelé par checkin-mobile — gps / qr_scan_own_phone, l'employé pointe pour lui-même.

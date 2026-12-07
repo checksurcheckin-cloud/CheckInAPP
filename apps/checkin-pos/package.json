@@ -15,6 +15,7 @@
     "@horaires/api-client": "workspace:*",
     "@horaires/shared-types": "workspace:*",
     "@horaires/ui-tokens": "workspace:*",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.0.20",
     "expo-camera": "~58.0.13",
     "expo-font": "~58.0.10",

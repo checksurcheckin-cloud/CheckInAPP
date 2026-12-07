@@ -8,12 +8,23 @@ import React, {
 } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { ApiClient, ApiError } from '@horaires/api-client';
+import { clearEmployees } from '../lib/employeeCache';
 
 const DEVICE_ID_KEY = 'horaires_pos_device_id';
 const QR_SECRET_KEY = 'horaires_pos_qr_secret';
+// Dernière session reçue (site, nom de la tablette) : au démarrage sans
+// réseau, la tablette reste utilisable et met les pointages en file
+// (décision #53) au lieu de bloquer sur l'écran « Connexion impossible ».
+const SESSION_KEY = 'horaires_pos_session';
 
 const HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000; // token device valide 12h, on rafraîchit avant
+// Hors connexion : on retente de se connecter souvent, pour envoyer la file
+// dès le retour du réseau.
+const OFFLINE_RETRY_MS = 30 * 1000;
+// Au-delà, une requête sans réponse est traitée comme une coupure réseau : le
+// pointage part en file plutôt que de faire attendre l'employé.
+const REQUEST_TIMEOUT_MS = 8 * 1000;
 
 // Accès synchrone au token courant pour ApiClient — SecureStore est async,
 // donc on garde une copie en mémoire mise à jour par le DeviceAuthProvider.
@@ -28,7 +39,14 @@ export const apiClient = new ApiClient({
   baseUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000',
   getAccessToken: () => currentDeviceToken,
   onUnauthorized: () => handleUnauthorized?.(),
+  timeoutMs: REQUEST_TIMEOUT_MS,
 });
+
+// Jeton de la tablette en mémoire : sans lui (démarrage hors connexion), rien
+// ne peut partir vers l'API.
+export function hasDeviceToken(): boolean {
+  return currentDeviceToken !== null;
+}
 
 interface DeviceSession {
   deviceId: string;
@@ -42,7 +60,12 @@ interface DeviceAuthContextValue {
   // dernier rafraîchissement de token ait réussi ou non (voir isOffline).
   isPaired: boolean;
   session: DeviceSession | null;
+  // Dernière connexion au serveur ratée pour une raison réseau : les
+  // pointages vont en file (décision #53).
   isOffline: boolean;
+  // Une requête vient d'échouer faute de réseau : passe hors connexion et
+  // relance les tentatives de reconnexion.
+  reportNetworkFailure: () => void;
   pair: (deviceId: string, qrSecret: string) => Promise<void>;
   unpair: () => Promise<void>;
   retry: () => Promise<void>;
@@ -61,8 +84,10 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
   const authenticate = useCallback(async (deviceId: string, qrSecret: string) => {
     const response = await apiClient.authenticateDevice(deviceId, qrSecret);
     currentDeviceToken = response.deviceToken;
-    setSession({ deviceId, siteId: response.siteId, deviceLabel: response.deviceLabel });
+    const next = { deviceId, siteId: response.siteId, deviceLabel: response.deviceLabel };
+    setSession(next);
     setIsOffline(false);
+    await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(next)).catch(() => {});
   }, []);
 
   const unpair = useCallback(async () => {
@@ -73,6 +98,8 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
     await Promise.all([
       SecureStore.deleteItemAsync(DEVICE_ID_KEY),
       SecureStore.deleteItemAsync(QR_SECRET_KEY),
+      SecureStore.deleteItemAsync(SESSION_KEY),
+      clearEmployees(),
     ]);
   }, []);
 
@@ -101,6 +128,17 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
           await unpair();
         } else {
           setIsOffline(true);
+          // Démarrage sans réseau : on reprend la dernière session connue
+          // (jeton absent — la file attendra la reconnexion).
+          const cached = await SecureStore.getItemAsync(SESSION_KEY).catch(() => null);
+          if (cached) {
+            try {
+              const parsed = JSON.parse(cached) as DeviceSession;
+              if (parsed.deviceId === deviceId) setSession((current) => current ?? parsed);
+            } catch {
+              // Session illisible : écran « Connexion impossible » comme avant.
+            }
+          }
         }
       }
     },
@@ -130,19 +168,23 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
     if (!credentials) return;
     const interval = setInterval(() => {
       void refreshOrHandleFailure(credentials.deviceId, credentials.qrSecret);
-    }, REFRESH_INTERVAL_MS);
+    }, isOffline ? OFFLINE_RETRY_MS : REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [credentials, refreshOrHandleFailure]);
+  }, [credentials, refreshOrHandleFailure, isOffline]);
+
+  const reportNetworkFailure = useCallback(() => setIsOffline(true), []);
 
   // Au repos, la tablette n'appelle pas l'API : ce signal de vie chaque
   // minute la garde « En ligne » dans le web-manager et lui fait voir tout de
   // suite un changement de code (401 -> handleUnauthorized -> écran
-  // d'appairage). Une erreur réseau est ignorée (le hors-ligne est géré par le
-  // rafraîchissement du jeton).
+  // d'appairage). Une erreur réseau fait passer hors connexion (bandeau, file
+  // d'attente) jusqu'à la prochaine reconnexion réussie.
   useEffect(() => {
     if (!session) return;
     const interval = setInterval(() => {
-      apiClient.pingDevice().catch(() => {});
+      apiClient.pingDevice().catch((err) => {
+        if (!(err instanceof ApiError)) setIsOffline(true);
+      });
     }, HEARTBEAT_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [session]);
@@ -171,7 +213,7 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
 
   return (
     <DeviceAuthContext.Provider
-      value={{ isLoading, isPaired: !!credentials, session, isOffline, pair, unpair, retry }}
+      value={{ isLoading, isPaired: !!credentials, session, isOffline, reportNetworkFailure, pair, unpair, retry }}
     >
       {children}
     </DeviceAuthContext.Provider>

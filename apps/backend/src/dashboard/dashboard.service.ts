@@ -1,3 +1,4 @@
+import { DEVICE_OFFLINE_AFTER_MS } from '../site-devices/device-monitor.service';
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AbsenceType, ContractType } from '@prisma/client';
 import { covers, dateKeyToUtc, utcToDateKey } from '../absences/absence-rules';
@@ -55,6 +56,7 @@ export interface ManagerDashboard {
     openShiftsTomorrow: number;
     // Mode « selon les besoins » seulement : personnes demandées / assignées.
     needs: { today: { wanted: number; covered: number }; tomorrow: { wanted: number; covered: number } } | null;
+    devicesOffline: { deviceId: string; label: string; siteName: string; lastSeenAt: string }[];
   };
   toHandle: {
     // Échanges et créneaux libres avec au moins un candidat à départager.
@@ -137,6 +139,7 @@ export class DashboardService {
         openShiftsToday: 0,
         openShiftsTomorrow: 0,
         needs: null,
+        devicesOffline: [],
       },
       toHandle: {
         approvals: 0,
@@ -202,6 +205,22 @@ export class DashboardService {
     // --- Aujourd'hui -------------------------------------------------------
     const dashboard = empty;
     dashboard.sites = sites.map(({ id, name, workSource }) => ({ id, name, workSource }));
+    // Tablettes muettes (décision #54) des magasins qui pointent ; une
+    // tablette jamais connectée n'est pas une coupure.
+    const clockSiteIds = sites.filter((s) => s.workSource === 'clock').map((s) => s.id);
+    if (clockSiteIds.length > 0) {
+      const silent = await this.prisma.siteDevice.findMany({
+        where: { siteId: { in: clockSiteIds }, lastSeenAt: { lt: new Date(now.getTime() - DEVICE_OFFLINE_AFTER_MS) } },
+        select: { id: true, deviceLabel: true, siteId: true, lastSeenAt: true },
+        orderBy: { lastSeenAt: 'asc' },
+      });
+      dashboard.today.devicesOffline = silent.map((d) => ({
+        deviceId: d.id,
+        label: d.deviceLabel,
+        siteName: siteById.get(d.siteId)!.name,
+        lastSeenAt: d.lastSeenAt!.toISOString(),
+      }));
+    }
     for (const [sId, presence] of presenceBySite) {
       for (const p of presence) {
         if (p.status === 'present') dashboard.today.present++;

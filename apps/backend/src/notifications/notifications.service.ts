@@ -213,6 +213,42 @@ export class NotificationsService implements OnModuleDestroy {
     });
   }
 
+  // Pointage fait sur la tablette hors connexion, refusé à son envoi (PIN
+  // faux, QR expiré…, décision #53) : l'employé était parti depuis longtemps,
+  // c'est le seul moyen qu'il l'apprenne et prévienne son manager.
+  // `when` = « lun. 7 déc. à 08:02 », déjà à l'heure du site.
+  async notifyOfflineClockRejected(userId: string, when: string, reason: string) {
+    await this.safely('offline_clock_rejected', async () => {
+      const type: NotificationType = 'offline_clock_rejected';
+      const title = 'Pointage non enregistré';
+      const body = `Votre pointage du ${when} sur la tablette (hors connexion) a été refusé : ${reason}. Prévenez votre manager.`;
+      await this.prisma.notification.create({ data: { userId, type, title, body } });
+      this.realtime.emitToUser(userId, 'notifications:changed');
+      await this.push.sendToUsers([userId], { title, body, data: { type, shiftId: null } });
+    });
+  }
+
+  // Tablette de pointage muette pendant que des employés doivent pointer, ou
+  // de nouveau en ligne (décision #54) — aux managers du magasin.
+  // `since` = « 08:02 », déjà à l'heure du site.
+  async notifyDeviceStatus(userIds: string[], online: boolean, device: { label: string; siteName: string; since: string }) {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return;
+    await this.safely(online ? 'device_online' : 'device_offline', async () => {
+      const type: NotificationType = online ? 'device_online' : 'device_offline';
+      const title = online ? 'Tablette de nouveau en ligne' : 'Tablette de pointage hors ligne';
+      // « Caisse · Bruxelles Centre », sans répéter le magasin s'il est déjà
+      // dans le nom de la tablette.
+      const name = device.label.includes(device.siteName) ? device.label : `${device.label} · ${device.siteName}`;
+      const body = online
+        ? `${name} répond de nouveau. Les pointages gardés pendant la coupure sont envoyés.`
+        : `${name} ne répond plus depuis ${device.since}. Les employés peuvent toujours pointer (envoyé au retour du réseau) — vérifiez le wifi et que la tablette est allumée.`;
+      await this.prisma.notification.createMany({ data: unique.map((userId) => ({ userId, type, title, body })) });
+      for (const userId of unique) this.realtime.emitToUser(userId, 'notifications:changed');
+      await this.push.sendToUsers(unique, { title, body, data: { type, shiftId: null } });
+    });
+  }
+
   private async serialized(key: string, run: () => Promise<void>) {
     const previous = this.weeklyQueues.get(key) ?? Promise.resolve();
     const current = previous.catch(() => {}).then(run);

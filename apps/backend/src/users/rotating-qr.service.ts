@@ -3,6 +3,7 @@ import { authenticator } from 'otplib';
 import { PrismaService } from '../prisma/prisma.service';
 
 const STEP_SECONDS = 30;
+const OFFLINE_WINDOW = 2;
 
 // TOTP (RFC 6238) — même algorithme que Google Authenticator. Fenêtre de 30s,
 // tolérance d'une fenêtre avant/après pour absorber un léger décalage
@@ -27,13 +28,23 @@ export class RotatingQrService {
     return { code, validUntil };
   }
 
-  async verifyCode(userId: string, code: string): Promise<boolean> {
+  // `at` : vérifie le code à l'heure où il a été scanné plutôt que maintenant
+  // — pointage fait hors connexion puis envoyé plus tard (décision #53), avec
+  // une fenêtre plus large (± 2 pas) puisque cette heure est reconstituée.
+  async verifyCode(userId: string, code: string, at?: Date): Promise<boolean> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { qrSecret: true },
     });
     if (!user?.qrSecret) {
       return false;
+    }
+    if (at) {
+      // Options posées après clone() : passées à clone(), la fenêtre serait
+      // écrasée par celle de l'instance globale.
+      const atScan = authenticator.clone();
+      atScan.options = { epoch: at.getTime(), window: OFFLINE_WINDOW };
+      return atScan.check(code, user.qrSecret);
     }
     return authenticator.verify({ token: code, secret: user.qrSecret });
   }

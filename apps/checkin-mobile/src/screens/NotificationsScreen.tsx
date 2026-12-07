@@ -11,6 +11,8 @@ import {
   CircleX,
   Clock,
   Store,
+  Wifi,
+  WifiOff,
   Zap,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -58,6 +60,25 @@ const TYPE_STYLES: Record<
     icon: CircleX,
     tone: (c) => c.danger,
     cta: 'Voir mes congés',
+  },
+  offline_clock_rejected: {
+    label: 'Pointage',
+    icon: Clock,
+    tone: (c) => c.danger,
+    cta: 'Voir mes pointages',
+  },
+  // Aux managers (décision #54) : rien à ouvrir dans l'app, pas de lien.
+  device_offline: {
+    label: 'Tablette',
+    icon: WifiOff,
+    tone: (c) => c.warning,
+    cta: '',
+  },
+  device_online: {
+    label: 'Tablette',
+    icon: Wifi,
+    tone: (c) => c.success,
+    cta: '',
   },
 };
 
@@ -199,10 +220,12 @@ export function NotificationsScreen() {
           <Text style={styles.body}>{item.body}</Text>
         )}
 
-        <View style={styles.ctaRow}>
-          <Text style={styles.ctaText}>{type.cta}</Text>
-          <ArrowRight size={16} strokeWidth={2} color={c.primary} />
-        </View>
+        {type.cta ? (
+          <View style={styles.ctaRow}>
+            <Text style={styles.ctaText}>{type.cta}</Text>
+            <ArrowRight size={16} strokeWidth={2} color={c.primary} />
+          </View>
+        ) : null}
       </Pressable>
     );
   };

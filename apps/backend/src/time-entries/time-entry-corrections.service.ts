@@ -175,6 +175,7 @@ export class TimeEntryCorrectionsService {
         createdByName: name(e.createdByUser),
         creationReason: e.creationReason,
         recordedAt: e.createdAt.toISOString(),
+        capturedOffline: e.capturedOffline,
         replacesEntryId: e.replaces?.timeEntryId ?? null,
         correction: e.correction
           ? {

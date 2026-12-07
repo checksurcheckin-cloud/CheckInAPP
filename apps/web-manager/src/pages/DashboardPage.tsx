@@ -13,6 +13,7 @@ import {
   Megaphone,
   UserCheck,
   Users,
+  WifiOff,
 } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { ManagerDashboard, Site } from '@horaires/shared-types';
@@ -35,6 +36,13 @@ function dayLabel(date: string, style: 'short' | 'long' = 'short') {
     day: 'numeric',
     month: style === 'long' ? 'long' : 'short',
   });
+}
+
+// « 09:40 », ou « lun. 7 déc. à 09:40 » si ce n'était pas aujourd'hui.
+function deviceSince(iso: string) {
+  const date = new Date(iso);
+  if (date.toDateString() === new Date().toDateString()) return time(iso);
+  return `${date.toLocaleDateString('fr-BE', { weekday: 'short', day: 'numeric', month: 'short' })} à ${time(iso)}`;
 }
 
 function capitalize(text: string) {
@@ -118,6 +126,31 @@ function TodaySection({ data }: { data: ManagerDashboard }) {
           Sans pointage (prestations depuis l’horaire) : {unclocked.map((s) => s.name).join(', ')} — ni présence ni
           retards suivis pour {unclocked.length > 1 ? 'ces magasins' : 'ce magasin'}.
         </p>
+      ) : null}
+      {today.devicesOffline.length > 0 ? (
+        <div style={styles.deviceAlert} role="alert">
+          <WifiOff size={18} color={colors.warning} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <p style={styles.deviceAlertTitle}>
+              {today.devicesOffline.length > 1
+                ? `${today.devicesOffline.length} tablettes de pointage hors ligne`
+                : 'Tablette de pointage hors ligne'}
+            </p>
+            {today.devicesOffline.map((d) => (
+              <p key={d.deviceId} style={styles.deviceAlertLine}>
+                {d.label}
+                {multiSite ? ` · ${d.siteName}` : ''} — muette depuis {deviceSince(d.lastSeenAt)}
+              </p>
+            ))}
+            <p style={styles.deviceAlertHint}>
+              Les employés peuvent toujours pointer : la tablette garde les pointages et les envoie au retour du
+              réseau. Vérifiez le wifi et qu’elle est allumée.
+            </p>
+          </div>
+          <Link to="/devices" style={styles.headerLink}>
+            Tablettes <ArrowRight size={13} />
+          </Link>
+        </div>
       ) : null}
       <div style={styles.statGrid}>
         <Stat icon={UserCheck} tone="success" value={today.present} label="En poste" />
@@ -494,6 +527,19 @@ const styles: Record<string, React.CSSProperties> = {
   subtitle: { margin: '2px 0 0', fontSize: typography.sizes.sm, color: colors.textSecondary },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
   unclockedNote: { margin: `0 0 ${spacing.md}px`, color: colors.textSecondary, fontSize: typography.sizes.sm },
+  deviceAlert: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.warningTint,
+    border: `1px solid ${colors.warning}`,
+  },
+  deviceAlertTitle: { margin: 0, fontWeight: 700, color: colors.warning, fontSize: typography.sizes.sm },
+  deviceAlertLine: { margin: `${spacing.xs}px 0 0`, color: colors.textPrimary, fontSize: typography.sizes.sm, fontWeight: 600 },
+  deviceAlertHint: { margin: `${spacing.xs}px 0 0`, color: colors.textSecondary, fontSize: typography.sizes.xs },
   error: { color: colors.danger, fontSize: typography.sizes.sm },
   inlineLink: { border: 'none', background: 'transparent', color: colors.primary, fontWeight: 600, cursor: 'pointer', padding: 0 },
   section: { marginBottom: spacing.xl },

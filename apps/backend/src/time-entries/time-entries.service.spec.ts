@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { RotatingQrService } from '../users/rotating-qr.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+import { NotificationsService } from '../notifications/notifications.service';
 import { TimeEntriesService } from './time-entries.service';
 
 describe('TimeEntriesService', () => {
@@ -20,6 +21,7 @@ describe('TimeEntriesService', () => {
   let usersService: { resolveByPin: jest.Mock; verifyPin: jest.Mock };
   let rotatingQrService: { decodePayload: jest.Mock; verifyCode: jest.Mock };
   let realtime: { emitToCompany: jest.Mock };
+  let notifications: { notifyOfflineClockRejected: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -40,6 +42,7 @@ describe('TimeEntriesService', () => {
     usersService = { resolveByPin: jest.fn(), verifyPin: jest.fn() };
     rotatingQrService = { decodePayload: jest.fn(), verifyCode: jest.fn() };
     realtime = { emitToCompany: jest.fn() };
+    notifications = { notifyOfflineClockRejected: jest.fn() };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -48,6 +51,7 @@ describe('TimeEntriesService', () => {
         { provide: UsersService, useValue: usersService },
         { provide: RotatingQrService, useValue: rotatingQrService },
         { provide: RealtimeGateway, useValue: realtime },
+        { provide: NotificationsService, useValue: notifications },
       ],
     }).compile();
 
@@ -126,7 +130,13 @@ describe('TimeEntriesService', () => {
       await service.createFromDevice(device, { source: 'pin_code', userId: 'user-1', pin: '4321' });
 
       expect(prisma.timeEntry.findFirst).toHaveBeenCalledWith({
-        where: { correction: { is: null }, userId: 'user-1', siteId: 'site-a', type: { in: ['clock_in', 'clock_out'] } },
+        where: {
+          correction: { is: null },
+          userId: 'user-1',
+          siteId: 'site-a',
+          type: { in: ['clock_in', 'clock_out'] },
+          timestamp: { lte: expect.any(Date) },
+        },
         orderBy: { timestamp: 'desc' },
         select: { type: true, timestamp: true },
       });
@@ -220,7 +230,7 @@ describe('TimeEntriesService', () => {
 
       await service.createFromRotatingQr(device, { payload });
 
-      expect(rotatingQrService.verifyCode).toHaveBeenCalledWith('user-1', '123456');
+      expect(rotatingQrService.verifyCode).toHaveBeenCalledWith('user-1', '123456', undefined);
       expect(prisma.timeEntry.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           userId: 'user-1',
@@ -230,6 +240,114 @@ describe('TimeEntriesService', () => {
           source: 'qr_scan_own_phone',
         }),
       });
+    });
+  });
+
+  // File d'attente hors connexion de la tablette (décision #53).
+  describe('syncOffline', () => {
+    const device = { deviceId: 'device-1', siteId: 'site-a', companyId: 'company-a' };
+    const now = new Date('2026-12-07T10:00:00Z');
+    const clientEntryId = '2b1f8a4e-6c1d-4e8a-9f1b-3c2d4e5f6a7b';
+    const employeeId = '7d3c2b1a-0f9e-4d8c-8b7a-6f5e4d3c2b1a';
+
+    it('rebuilds the scan time from the elapsed time only, checks the QR at that time and flags the entry', async () => {
+      rotatingQrService.decodePayload.mockReturnValue({ userId: employeeId, code: '123456' });
+      prisma.user.findFirst.mockResolvedValue({ id: employeeId, firstName: 'A', lastName: 'B' });
+      rotatingQrService.verifyCode.mockResolvedValue(true);
+      prisma.timeEntry.findFirst.mockResolvedValue(null);
+      prisma.timeEntry.create.mockImplementation(({ data }) => Promise.resolve({ id: 'entry-1', ...data }));
+
+      // Horloge de la tablette fausse de 3 jours : seul l'écart (2 h) compte.
+      const result = await service.syncOffline(
+        device,
+        { clientEntryId, method: 'qr', payload: '{}', capturedAt: '2026-12-04T06:00:00Z', sentAt: '2026-12-04T08:00:00Z' },
+        now,
+      );
+
+      const scannedAt = new Date('2026-12-07T08:00:00Z');
+      expect(rotatingQrService.verifyCode).toHaveBeenCalledWith(employeeId, '123456', scannedAt);
+      expect(prisma.timeEntry.findFirst.mock.calls[1][0].where.timestamp).toEqual({ lte: scannedAt });
+      expect(prisma.timeEntry.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ timestamp: scannedAt, clientEntryId, capturedOffline: true, source: 'qr_scan_own_phone' }),
+      });
+      expect(result.status).toBe('accepted');
+    });
+
+    it('returns the entry already received under the same id instead of recording it twice', async () => {
+      prisma.timeEntry.findFirst.mockResolvedValue({ id: 'entry-1', user: { firstName: 'A', lastName: 'B' } });
+
+      const result = await service.syncOffline(
+        device,
+        { clientEntryId, method: 'pin', userId: employeeId, pin: '1234', capturedAt: '2026-12-07T08:00:00Z', sentAt: '2026-12-07T08:05:00Z' },
+        now,
+      );
+
+      expect(prisma.timeEntry.findFirst.mock.calls[0][0].where).toEqual({
+        deviceId: 'device-1',
+        clientEntryId,
+        site: { companyId: 'company-a' },
+      });
+      expect(result).toEqual({ status: 'accepted', entry: { id: 'entry-1', employee: { firstName: 'A', lastName: 'B' } } });
+      expect(usersService.verifyPin).not.toHaveBeenCalled();
+      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a wrong PIN without an HTTP error and tells the employee', async () => {
+      prisma.timeEntry.findFirst.mockResolvedValue(null);
+      usersService.verifyPin.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue({ id: employeeId });
+      prisma.site.findFirst.mockResolvedValue({ timezone: 'Europe/Brussels' });
+
+      const result = await service.syncOffline(
+        device,
+        { clientEntryId, method: 'pin', userId: employeeId, pin: '0000', capturedAt: '2026-12-07T08:00:00Z', sentAt: '2026-12-07T08:30:00Z' },
+        now,
+      );
+
+      expect(result).toEqual({ status: 'rejected', reason: 'PIN incorrect' });
+      expect(usersService.verifyPin).toHaveBeenCalledWith('company-a', employeeId, '0000');
+      expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ id: employeeId, companyId: 'company-a', status: 'active' });
+      // 09:30Z = 10:30 à Bruxelles.
+      expect(notifications.notifyOfflineClockRejected).toHaveBeenCalledWith(employeeId, expect.stringContaining('à 10:30'), 'PIN incorrect');
+      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses an entry sent more than 72 h after the scan, or with a clock that went backwards', async () => {
+      prisma.timeEntry.findFirst.mockResolvedValue(null);
+      const base = { clientEntryId, method: 'pin' as const, userId: employeeId, pin: '1234' };
+
+      const tooOld = await service.syncOffline(device, { ...base, capturedAt: '2026-12-01T08:00:00Z', sentAt: '2026-12-05T08:00:00Z' }, now);
+      const backwards = await service.syncOffline(device, { ...base, capturedAt: '2026-12-07T08:00:00Z', sentAt: '2026-12-07T07:00:00Z' }, now);
+
+      expect(tooOld.status).toBe('rejected');
+      expect(backwards.status).toBe('rejected');
+      expect(usersService.verifyPin).not.toHaveBeenCalled();
+      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
+    });
+
+    it('never notifies a user id that is not an active employee of the company', async () => {
+      rotatingQrService.decodePayload.mockReturnValue({ userId: employeeId, code: '123456' });
+      prisma.timeEntry.findFirst.mockResolvedValue(null);
+      prisma.user.findFirst.mockResolvedValue(null);
+
+      const result = await service.syncOffline(
+        device,
+        { clientEntryId, method: 'qr', payload: '{}', capturedAt: '2026-12-07T08:00:00Z', sentAt: '2026-12-07T08:01:00Z' },
+        now,
+      );
+
+      expect(result.status).toBe('rejected');
+      expect(notifications.notifyOfflineClockRejected).not.toHaveBeenCalled();
+    });
+
+    it('lets a live pointage resent with the same id come back as the same entry', async () => {
+      prisma.timeEntry.findFirst.mockResolvedValue({ id: 'entry-1', user: { firstName: 'A', lastName: 'B' } });
+
+      const entry = await service.createFromDevice(device, { source: 'pin_code', userId: employeeId, pin: '1234', clientEntryId });
+
+      expect(entry.id).toBe('entry-1');
+      expect(usersService.verifyPin).not.toHaveBeenCalled();
+      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
     });
   });
 

@@ -5,6 +5,8 @@ import { UsersModule } from '../users/users.module';
 import { SiteDevicesController } from './site-devices.controller';
 import { SiteDevicesService } from './site-devices.service';
 import { DeviceJwtStrategy } from './device-jwt.strategy';
+import { DeviceMonitorService } from './device-monitor.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -14,9 +16,10 @@ import { DeviceJwtStrategy } from './device-jwt.strategy';
       signOptions: { expiresIn: process.env.JWT_DEVICE_EXPIRES_IN ?? '12h' },
     }),
     UsersModule,
+    NotificationsModule,
   ],
   controllers: [SiteDevicesController],
-  providers: [SiteDevicesService, DeviceJwtStrategy],
+  providers: [SiteDevicesService, DeviceJwtStrategy, DeviceMonitorService],
   exports: [DeviceJwtStrategy],
 })
 export class SiteDevicesModule {}

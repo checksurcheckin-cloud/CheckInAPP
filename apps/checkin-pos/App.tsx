@@ -14,6 +14,7 @@ import { DevicePairingScreen } from './src/screens/DevicePairingScreen';
 import { KioskHomeScreen } from './src/screens/KioskHomeScreen';
 import { PinEntryScreen } from './src/screens/PinEntryScreen';
 import { OfflineScreen } from './src/screens/OfflineScreen';
+import { OfflineQueueProvider } from './src/services/OfflineQueue';
 
 /**
  * App kiosk installée sur la tablette du site (caisse, vestiaire).
@@ -31,6 +32,8 @@ import { OfflineScreen } from './src/screens/OfflineScreen';
  *    en alternative. Pas de badge physique dans ce produit.
  * 3. Après chaque pointage → retour automatique à KioskHomeScreen (jamais
  *    d'état "connecté" qui persiste pour un employé en particulier)
+ * 4. Sans réseau → les pointages sont gardés sur la tablette et envoyés au
+ *    retour du réseau (OfflineQueue, décision #53).
  */
 export default function App() {
   // Police de la charte (Manrope), chargée avant le premier écran.
@@ -45,8 +48,10 @@ export default function App() {
 
   return (
     <DeviceAuthProvider>
-      <StatusBar style="auto" hidden />
-      <RootNavigator />
+      <OfflineQueueProvider>
+        <StatusBar style="auto" hidden />
+        <RootNavigator />
+      </OfflineQueueProvider>
     </DeviceAuthProvider>
   );
 }

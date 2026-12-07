@@ -104,6 +104,9 @@ enum NotificationType {
   shift_available
   absence_approved
   absence_rejected
+  offline_clock_rejected
+  device_offline
+  device_online
 }
 
 // Absences (décision #42). Maladie et accident de travail : encodés par un
@@ -287,16 +290,22 @@ model User {
 }
 
 model SiteDevice {
-  id          String    @id @default(uuid())
-  siteId      String    @map("site_id")
-  site        Site      @relation(fields: [siteId], references: [id])
-  deviceLabel String    @map("device_label")
-  qrSecret    String    @map("qr_secret")
-  qrRotatedAt DateTime  @default(now()) @map("qr_rotated_at")
+  id                    String    @id @default(uuid())
+  siteId                String    @map("site_id")
+  site                  Site      @relation(fields: [siteId], references: [id])
+  deviceLabel           String    @map("device_label")
+  qrSecret              String    @map("qr_secret")
+  qrRotatedAt           DateTime  @default(now()) @map("qr_rotated_at")
   // Dernière requête authentifiée de la tablette (DeviceJwtStrategy, au plus
   // une écriture par minute) — la console plateforme en déduit en ligne /
   // hors ligne. null = jamais connectée depuis l'ajout du champ.
-  lastSeenAt  DateTime? @map("last_seen_at")
+  lastSeenAt            DateTime? @map("last_seen_at")
+  // Managers prévenus que cette tablette ne répond plus (décision #54) :
+  // une seule alerte par coupure ; remis à null au retour en ligne.
+  offlineAlertedAt      DateTime? @map("offline_alerted_at")
+  // Managers prévenus de cette coupure : ce sont eux, et eux seuls, qui
+  // reçoivent le « de nouveau en ligne ».
+  offlineAlertedUserIds String[]  @default([]) @map("offline_alerted_user_ids")
 
   timeEntries TimeEntry[]
 
@@ -304,34 +313,42 @@ model SiteDevice {
 }
 
 model TimeEntry {
-  id             String               @id @default(uuid())
-  userId         String               @map("user_id")
-  user           User                 @relation("UserTimeEntries", fields: [userId], references: [id])
-  siteId         String               @map("site_id")
-  site           Site                 @relation(fields: [siteId], references: [id])
-  deviceId       String?              @map("device_id")
-  device         SiteDevice?          @relation(fields: [deviceId], references: [id])
-  type           TimeEntryType
-  timestamp      DateTime
-  geoLat         Decimal?             @map("geo_lat")
-  geoLng         Decimal?             @map("geo_lng")
-  source         TimeEntrySource
-  createdBy      String?              @map("created_by")
-  createdByUser  User?                @relation("CreatedByManager", fields: [createdBy], references: [id])
-  creationReason String?              @map("creation_reason")
-  isEdited       Boolean              @default(false) @map("is_edited")
-  editedBy       String?              @map("edited_by")
-  editedByUser   User?                @relation("EditedByManager", fields: [editedBy], references: [id])
-  editReason     String?              @map("edit_reason")
-  createdAt      DateTime             @default(now()) @map("created_at")
+  id              String               @id @default(uuid())
+  userId          String               @map("user_id")
+  user            User                 @relation("UserTimeEntries", fields: [userId], references: [id])
+  siteId          String               @map("site_id")
+  site            Site                 @relation(fields: [siteId], references: [id])
+  deviceId        String?              @map("device_id")
+  device          SiteDevice?          @relation(fields: [deviceId], references: [id])
+  type            TimeEntryType
+  timestamp       DateTime
+  geoLat          Decimal?             @map("geo_lat")
+  geoLng          Decimal?             @map("geo_lng")
+  source          TimeEntrySource
+  createdBy       String?              @map("created_by")
+  createdByUser   User?                @relation("CreatedByManager", fields: [createdBy], references: [id])
+  creationReason  String?              @map("creation_reason")
+  isEdited        Boolean              @default(false) @map("is_edited")
+  editedBy        String?              @map("edited_by")
+  editedByUser    User?                @relation("EditedByManager", fields: [editedBy], references: [id])
+  editReason      String?              @map("edit_reason")
+  createdAt       DateTime             @default(now()) @map("created_at")
   // Couche de corrections (décision #52) : le pointage lui-même n'est jamais
   // modifié (un trigger Postgres refuse UPDATE et DELETE). `correction` =
   // ce pointage a été écarté ou remplacé ; `replaces` = ce pointage est la
   // version corrigée d'un autre. isEdited / editedBy / editReason : ancien
   // mécanisme de modification directe, plus jamais écrits.
-  correction     TimeEntryCorrection? @relation("CorrectedEntry")
-  replaces       TimeEntryCorrection? @relation("ReplacementEntry")
+  correction      TimeEntryCorrection? @relation("CorrectedEntry")
+  replaces        TimeEntryCorrection? @relation("ReplacementEntry")
+  // Pointage de tablette (décision #53) : identifiant choisi par la tablette
+  // avant l'envoi, pour qu'un pointage renvoyé (réseau coupé pendant la
+  // réponse, file hors connexion) ne soit jamais enregistré deux fois.
+  clientEntryId   String?              @map("client_entry_id")
+  // Fait hors connexion puis envoyé plus tard : `timestamp` = heure du scan
+  // reconstituée, `createdAt` = réception par le serveur.
+  capturedOffline Boolean              @default(false) @map("captured_offline")
 
+  @@unique([deviceId, clientEntryId])
   @@map("time_entries")
 }
 

@@ -4,7 +4,11 @@ import { colors, spacing, typography, radius, nativeShadow, fonts } from '@horai
 
 type Props =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string; style?: StyleProp<ViewStyle> }
-  | { kind: 'error'; message: string; style?: StyleProp<ViewStyle> };
+  | { kind: 'error'; message: string; style?: StyleProp<ViewStyle> }
+  // Hors connexion (décision #53) : gardé sur la tablette, envoyé au retour
+  // du réseau. Arrivée ou départ, et pour le PIN sa validité, ne seront connus
+  // qu'à ce moment-là — l'écran ne promet rien de plus.
+  | { kind: 'queued'; name: string | null; time: string; pinUnchecked: boolean; style?: StyleProp<ViewStyle> };
 
 // Feedback plein écran après un scan/PIN — jamais un simple changement de
 // texte brutal (cahier des charges) : léger zoom + fondu à l'arrivée. Pas de
@@ -22,18 +26,19 @@ export function ConfirmationOverlay(props: Props) {
   }, [scale, opacity]);
 
   const isError = props.kind === 'error';
+  const isQueued = props.kind === 'queued';
 
   return (
     <Animated.View
       style={[
         styles.container,
-        isError ? styles.error : styles.success,
+        isError ? styles.error : isQueued ? styles.queued : styles.success,
         { opacity, transform: [{ scale }] },
         props.style,
       ]}
     >
       <View style={styles.badge}>
-        <Text style={[styles.badgeIcon, { color: isError ? colors.danger : colors.success }]}>
+        <Text style={[styles.badgeIcon, { color: isError ? colors.danger : isQueued ? colors.neutral : colors.success }]}>
           {isError ? '✕' : '✓'}
         </Text>
       </View>
@@ -45,6 +50,15 @@ export function ConfirmationOverlay(props: Props) {
           <Text style={styles.time}>
             {props.type === 'clock_in' ? 'Arrivée enregistrée à ' : 'Départ enregistré à '}
             {props.time}
+          </Text>
+        </>
+      ) : props.kind === 'queued' ? (
+        <>
+          <Text style={styles.title}>Pointage enregistré</Text>
+          {props.name ? <Text style={styles.subtitle}>{props.name}</Text> : null}
+          <Text style={styles.time}>
+            À {props.time} · hors connexion, il sera envoyé dès le retour du réseau.
+            {props.pinUnchecked ? ' Votre code PIN sera vérifié à ce moment-là.' : ''}
           </Text>
         </>
       ) : (
@@ -63,6 +77,7 @@ const styles = StyleSheet.create({
   },
   success: { backgroundColor: colors.success },
   error: { backgroundColor: colors.danger },
+  queued: { backgroundColor: colors.neutral },
   badge: {
     width: 88,
     height: 88,

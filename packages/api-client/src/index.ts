@@ -6,6 +6,8 @@ import type {
   Company,
   DeviceAuthResponse,
   DeviceTimeEntryResult,
+  OfflineSyncResult,
+  OfflineTimeEntryPayload,
   KioskEmployee,
   NotificationList,
   UserPin,
@@ -89,17 +91,28 @@ interface ApiClientOptions {
   baseUrl: string;
   getAccessToken?: () => string | null;
   onUnauthorized?: () => void; // ex: rediriger vers le login si le token a expiré
+  // Abandonne une requête restée sans réponse (réseau qui ne répond plus) :
+  // la tablette met alors le pointage en file au lieu d'attendre.
+  timeoutMs?: number;
+}
+
+// Pas de réponse du serveur (réseau coupé, délai dépassé) — à distinguer
+// d'ApiError, où le serveur a répondu.
+export function isNetworkError(err: unknown): boolean {
+  return !(err instanceof ApiError);
 }
 
 export class ApiClient {
   private baseUrl: string;
   private getAccessToken?: () => string | null;
   private onUnauthorized?: () => void;
+  private timeoutMs?: number;
 
   constructor(options: ApiClientOptions) {
     this.baseUrl = options.baseUrl;
     this.getAccessToken = options.getAccessToken;
     this.onUnauthorized = options.onUnauthorized;
+    this.timeoutMs = options.timeoutMs;
   }
 
   private async request<T>(
@@ -112,14 +125,22 @@ export class ApiClient {
     // multipart (avec sa frontière).
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
 
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      method,
-      headers: {
-        ...(isForm ? {} : { 'Content-Type': 'application/json' }),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-    });
+    const controller = this.timeoutMs ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}${path}`, {
+        method,
+        headers: {
+          ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
+        signal: controller?.signal,
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
 
     if (res.status === 401) {
       this.onUnauthorized?.();
@@ -216,20 +237,29 @@ export class ApiClient {
     return this.request<SiteDeviceWithSecret>('POST', `/site-devices/${id}/rotate-secret`);
   }
 
-  clockInWithPin(userId: string, pin: string) {
+  // clientEntryId : identifiant choisi par la tablette, pour qu'un renvoi du
+  // même pointage ne l'enregistre jamais deux fois (décision #53).
+  clockInWithPin(userId: string, pin: string, clientEntryId?: string) {
     return this.request<DeviceTimeEntryResult>('POST', '/time-entries/device', {
       source: 'pin_code',
       userId,
       pin,
+      clientEntryId,
     });
+  }
+
+  // Pointage fait hors connexion, envoyé au retour du réseau (décision #53).
+  syncOfflineTimeEntry(entry: OfflineTimeEntryPayload) {
+    return this.request<OfflineSyncResult>('POST', '/time-entries/device/offline', entry);
   }
 
   // QR rotatif (TOTP) affiché par le téléphone de l'employé, scanné par la
   // tablette — `payload` est la chaîne brute lue par la caméra, transmise
   // telle quelle (décodée et vérifiée côté serveur).
-  scanRotatingQr(payload: string) {
+  scanRotatingQr(payload: string, clientEntryId?: string) {
     return this.request<DeviceTimeEntryResult>('POST', '/time-entries/scan-rotating-qr', {
       payload,
+      clientEntryId,
     });
   }
 

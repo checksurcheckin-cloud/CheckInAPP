@@ -1,4 +1,4 @@
-import { IsString } from 'class-validator';
+import { IsOptional, IsString, IsUUID } from 'class-validator';
 
 // Émis par checkin-pos (device authentifié) après avoir scanné le QR rotatif
 // affiché par le téléphone de l'employé. `payload` est la chaîne brute lue
@@ -9,4 +9,9 @@ import { IsString } from 'class-validator';
 export class ScanRotatingQrDto {
   @IsString()
   payload: string;
+
+  // Voir CreateDeviceTimeEntryDto.clientEntryId.
+  @IsOptional()
+  @IsUUID()
+  clientEntryId?: string;
 }

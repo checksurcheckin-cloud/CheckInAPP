@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { authenticator } from 'otplib';
 import { RotatingQrService } from './rotating-qr.service';
 
 describe('RotatingQrService', () => {
@@ -62,6 +63,19 @@ describe('RotatingQrService', () => {
       prisma.user.findUnique.mockResolvedValue({ qrSecret: 'EXISTINGSECRET234567' });
 
       await expect(service.verifyCode('user-1', '000000')).resolves.toBe(false);
+    });
+
+    it('checks an offline code at the time it was scanned, not now', async () => {
+      const secret = 'EXISTINGSECRET234567';
+      prisma.user.findUnique.mockResolvedValue({ qrSecret: secret });
+      const scannedAt = new Date(Date.now() - 2 * 3_600_000);
+      const code = authenticator.clone({ epoch: scannedAt.getTime() }).generate(secret);
+
+      await expect(service.verifyCode('user-1', code)).resolves.toBe(false);
+      await expect(service.verifyCode('user-1', code, scannedAt)).resolves.toBe(true);
+      // Reconstituée à une minute près : toujours accepté.
+      await expect(service.verifyCode('user-1', code, new Date(scannedAt.getTime() + 55_000))).resolves.toBe(true);
+      await expect(service.verifyCode('user-1', code, new Date(scannedAt.getTime() + 10 * 60_000))).resolves.toBe(false);
     });
 
     it('rejects when the user has no secret yet, without throwing', async () => {

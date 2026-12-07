@@ -8,6 +8,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { LoginAttempts } from '../security/login-attempts';
 
 interface JwtPayload {
   sub: string; // userId
@@ -27,9 +28,14 @@ interface SafeUser {
 }
 
 const SALT_ROUNDS = 12;
+// Comparé quand l'email n'existe pas, pour que la réponse prenne le même
+// temps qu'un mauvais mot de passe (ne pas révéler qui a un compte).
+const DUMMY_HASH = bcrypt.hashSync('checkin-login-dummy', SALT_ROUNDS);
 
 @Injectable()
 export class AuthService {
+  private readonly loginAttempts = new LoginAttempts();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -70,20 +76,21 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    // Trop d'échecs récents sur ce compte : refusé avant même bcrypt.
+    this.loginAttempts.ensureNotLocked(dto.email);
+
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
     });
 
     // Message volontairement identique que l'email n'existe pas ou que le mot
     // de passe soit faux — ne pas révéler laquelle des deux infos est fausse.
-    if (!user) {
+    const passwordValid = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !passwordValid) {
+      this.loginAttempts.recordFailure(dto.email);
       throw new UnauthorizedException('Email ou mot de passe incorrect');
     }
-
-    const passwordValid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!passwordValid) {
-      throw new UnauthorizedException('Email ou mot de passe incorrect');
-    }
+    this.loginAttempts.recordSuccess(dto.email);
 
     if (user.status !== 'active') {
       throw new UnauthorizedException('Compte désactivé ou invitation non finalisée');

@@ -1498,6 +1498,31 @@ Cible : PME de 20-100 employés par site.
     backend (décision #2) : repasser l'interrupteur à `true` suffit à le
     réafficher quand des badges seront distribués.
 
+51. **Limites de tentatives et CORS restreint** (`src/security`).
+    - **Par adresse IP** (`RateLimitGuard` + `@RateLimit(RATE_LIMITS.x)`,
+      429 + `Retry-After`) sur les routes publiques : connexion 50 / 15 min,
+      création d'entreprise 5 / h, mot de passe oublié 10 / 15 min, page et
+      choix du mot de passe 30 / 15 min, connexion console plateforme
+      10 / 15 min, authentification tablette 60 / 15 min. Limites larges
+      exprès : tous les employés d'un magasin partagent souvent la même IP.
+    - **Par compte** (`LoginAttempts`, `AuthService.login`) : 10 mots de
+      passe faux en 15 min bloquent le compte 15 min, toutes IP confondues,
+      vérifié avant bcrypt ; une connexion réussie efface le compteur. Un
+      email inconnu passe aussi par bcrypt (`DUMMY_HASH`) : même temps de
+      réponse qu'un mauvais mot de passe. La console plateforme avait déjà
+      son propre blocage (5 échecs).
+    - Compteurs **en mémoire du processus** (comme le PIN, décision #29) : à
+      déplacer dans un stockage partagé avec plusieurs instances.
+    - `trust proxy` (`main.ts`) : 1 proxy sur Railway (`TRUST_PROXY_HOPS`),
+      sinon toutes les requêtes auraient l'IP du proxy et une seule limite
+      bloquerait tout le monde.
+    - **CORS** (`security/cors.ts`, HTTP et websocket) : seuls `CORS_ORIGINS`
+      et localhost (tant que `CORS_ALLOW_LOCALHOST` n'est pas `false` —
+      web-manager et la console tournent encore en local contre l'API
+      déployée) ; une requête sans en-tête Origin (apps mobiles, tablette)
+      passe toujours. À la mise en ligne des apps web : poser `CORS_ORIGINS`
+      puis couper localhost.
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

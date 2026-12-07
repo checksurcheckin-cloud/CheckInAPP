@@ -1,0 +1,59 @@
+import { HttpException, UnauthorizedException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { AuthService } from './auth.service';
+
+describe('AuthService.login', () => {
+  let prisma: { user: { findUnique: jest.Mock } };
+  let service: AuthService;
+  const jwt = { sign: jest.fn().mockReturnValue('token') };
+
+  beforeAll(() => {
+    process.env.JWT_REFRESH_SECRET = 'test-refresh';
+  });
+
+  beforeEach(async () => {
+    prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          companyId: 'c1',
+          role: 'employee',
+          status: 'active',
+          email: 'lea@example.be',
+          passwordHash: await bcrypt.hash('bonmotdepasse', 4),
+        }),
+      },
+    };
+    service = new AuthService(prisma as never, jwt as never);
+  });
+
+  it('gives the same answer for an unknown email and a wrong password', async () => {
+    await expect(service.login({ email: 'lea@example.be', password: 'faux' })).rejects.toThrow(
+      new UnauthorizedException('Email ou mot de passe incorrect'),
+    );
+    prisma.user.findUnique.mockResolvedValue(null);
+    await expect(service.login({ email: 'nobody@example.be', password: 'faux' })).rejects.toThrow(
+      new UnauthorizedException('Email ou mot de passe incorrect'),
+    );
+  });
+
+  it('locks the account after 10 wrong passwords, even with the right one', async () => {
+    for (let i = 0; i < 10; i++) {
+      await expect(service.login({ email: 'lea@example.be', password: 'faux' })).rejects.toThrow(UnauthorizedException);
+    }
+    prisma.user.findUnique.mockClear();
+    const locked = service.login({ email: 'lea@example.be', password: 'bonmotdepasse' });
+    await expect(locked).rejects.toThrow(HttpException);
+    await expect(locked).rejects.toMatchObject({ status: 429 });
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('signs in with the right password and clears earlier failures', async () => {
+    for (let i = 0; i < 9; i++) {
+      await expect(service.login({ email: 'lea@example.be', password: 'faux' })).rejects.toThrow(UnauthorizedException);
+    }
+    await expect(service.login({ email: 'lea@example.be', password: 'bonmotdepasse' })).resolves.toHaveProperty('accessToken');
+    await expect(service.login({ email: 'lea@example.be', password: 'faux' })).rejects.toThrow(UnauthorizedException);
+    await expect(service.login({ email: 'lea@example.be', password: 'bonmotdepasse' })).resolves.toHaveProperty('accessToken');
+  });
+});

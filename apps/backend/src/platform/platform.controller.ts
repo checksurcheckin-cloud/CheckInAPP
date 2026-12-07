@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { RATE_LIMITS, RateLimit, RateLimitGuard } from '../security/rate-limit.guard';
 import { CurrentPlatformAdmin, PlatformAuthGuard, PlatformPublic, PlatformRoles } from './platform-auth.guard';
 import { AuthenticatedPlatformAdmin } from './platform-jwt';
 import { PlatformAuthService } from './platform-auth.service';
@@ -21,6 +22,8 @@ export class PlatformController {
 
   @PlatformPublic()
   @Post('auth/login')
+  @UseGuards(RateLimitGuard)
+  @RateLimit(RATE_LIMITS.platformLogin)
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: PlatformLoginDto) {
     return this.auth.login(dto.email, dto.password);

@@ -7,6 +7,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
+import { corsOrigin } from '../security/cors';
 
 interface JwtPayload {
   sub: string;
@@ -28,7 +29,8 @@ interface JwtPayload {
 // moins fragile que de dupliquer la logique de fusion d'état à chaque écran
 // qui consomme ces données sous une forme différente (Shift imbriqué,
 // PresentEmployee aplati, etc.).
-@WebSocketGateway({ cors: { origin: '*' } })
+// Mêmes origines que l'API HTTP (security/cors.ts).
+@WebSocketGateway({ cors: { origin: corsOrigin } })
 export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(RealtimeGateway.name);
 

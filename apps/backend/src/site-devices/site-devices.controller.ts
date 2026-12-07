@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { RATE_LIMITS, RateLimit, RateLimitGuard } from '../security/rate-limit.guard';
 import { ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantScopeGuard } from '../auth/tenant-scope.guard';
@@ -25,6 +26,8 @@ export class SiteDevicesController {
   // Endpoint appelé par le terminal checkin-pos lui-même — pas de JWT
   // utilisateur ici, le device s'identifie avec son qrSecret.
   @Post('authenticate')
+  @UseGuards(RateLimitGuard)
+  @RateLimit(RATE_LIMITS.deviceAuth)
   authenticate(@Body() dto: AuthenticateDeviceDto) {
     return this.siteDevicesService.authenticate(dto);
   }

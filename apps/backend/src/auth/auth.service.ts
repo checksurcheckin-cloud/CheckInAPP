@@ -9,12 +9,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { LoginAttempts } from '../security/login-attempts';
+import { issuedBeforeRevocation, UserJwtPayload } from './session';
 
-interface JwtPayload {
-  sub: string; // userId
-  companyId: string;
-  role: string;
-}
+type JwtPayload = Omit<UserJwtPayload, 'iat'>;
 
 // Sous-ensemble de la table User sûr à renvoyer au client (pas de passwordHash).
 interface SafeUser {
@@ -100,7 +97,7 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
-    let payload: JwtPayload;
+    let payload: UserJwtPayload;
     try {
       payload = this.jwt.verify(refreshToken, {
         secret: process.env.JWT_REFRESH_SECRET,
@@ -114,6 +111,11 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || user.status !== 'active') {
       throw new UnauthorizedException('Utilisateur introuvable ou désactivé');
+    }
+    // Refresh token émis avant un changement de mot de passe : refusé, sinon
+    // un appareil volé garderait sa session 30 jours.
+    if (issuedBeforeRevocation(payload.iat, user.sessionsRevokedAt)) {
+      throw new UnauthorizedException('Session expirée, reconnectez-vous');
     }
 
     return this.buildTokenResponse(user);

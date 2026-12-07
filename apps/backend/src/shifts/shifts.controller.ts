@@ -35,7 +35,7 @@ export class ShiftsController {
 
   @Get('shifts/:id')
   findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.shiftsService.findOne(user.companyId, id);
+    return this.shiftsService.findOneFor(user, id);
   }
 
   // Marché de shifts : offres d'échange ouvertes de toute l'entreprise

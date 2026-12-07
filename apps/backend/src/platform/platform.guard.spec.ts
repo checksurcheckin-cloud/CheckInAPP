@@ -109,6 +109,14 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
       upsert: jest.fn().mockResolvedValue(subscription),
     },
     user: {
+      // Compte relu par JwtStrategy à chaque requête d'entreprise.
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'user-1',
+        companyId: COMPANY_ID,
+        role: 'admin',
+        status: 'active',
+        sessionsRevokedAt: null,
+      }),
       count: jest.fn().mockResolvedValue(3),
       groupBy: jest.fn().mockResolvedValue([{ role: 'employee', status: 'active', _count: { _all: 2 } }]),
     },

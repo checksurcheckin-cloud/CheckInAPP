@@ -25,7 +25,12 @@ export interface AuthenticatedPlatformAdmin {
 // d'entreprise pourrait être vérifié avec la même clé).
 export function platformSecret(): string {
   const secret = process.env.JWT_PLATFORM_SECRET;
-  if (!secret || secret === process.env.JWT_ACCESS_SECRET || secret === process.env.JWT_DEVICE_SECRET) {
+  if (
+    !secret ||
+    secret === process.env.JWT_ACCESS_SECRET ||
+    secret === process.env.JWT_REFRESH_SECRET ||
+    secret === process.env.JWT_DEVICE_SECRET
+  ) {
     throw new ServiceUnavailableException('Console plateforme non configurée (JWT_PLATFORM_SECRET)');
   }
   return secret;

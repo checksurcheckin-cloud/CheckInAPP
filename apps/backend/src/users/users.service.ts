@@ -39,6 +39,24 @@ const SAFE_USER_SELECT = {
   createdAt: true,
 } as const;
 
+// Ce qu'un employé voit de ses collègues (app mobile : afficher un nom sur
+// le marché de shifts). Jamais leur email, date de naissance, contrat,
+// matricule de paie ni badgeCode (un badge sert à pointer) — RGPD.
+const DIRECTORY_USER_SELECT = {
+  id: true,
+  companyId: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  status: true,
+  siteId: true,
+} as const;
+
+// Annuaire complet pour manager/admin, réduit pour un employé.
+function userSelectFor(requesterRole: string) {
+  return requesterRole === 'employee' ? DIRECTORY_USER_SELECT : SAFE_USER_SELECT;
+}
+
 @Injectable()
 export class UsersService implements OnApplicationBootstrap {
   private readonly logger = new Logger(UsersService.name);
@@ -58,14 +76,27 @@ export class UsersService implements OnApplicationBootstrap {
   // jamais filtrés (ils supervisent tous les sites de l'entreprise, voir
   // décision #25 : le scoping ne s'applique qu'à l'affichage, pas encore à
   // l'assignation backend).
-  findAll(companyId: string, siteId?: string) {
+  findAll(companyId: string, requesterRole: string, siteId?: string) {
     return this.prisma.user.findMany({
       where: {
         companyId,
         ...(siteId ? { OR: [{ siteId }, { siteId: null }, { role: { not: 'employee' } }] } : {}),
       },
-      select: SAFE_USER_SELECT,
+      select: userSelectFor(requesterRole),
     });
+  }
+
+  // GET /users/:id : même réduction que l'annuaire pour un employé, sauf
+  // sur sa propre fiche.
+  async findOneFor(companyId: string, id: string, requester: { userId: string; role: string }) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, companyId },
+      select: id === requester.userId ? SAFE_USER_SELECT : userSelectFor(requester.role),
+    });
+    if (!user) {
+      throw new NotFoundException('Utilisateur introuvable');
+    }
+    return user;
   }
 
   async findOne(companyId: string, id: string) {
@@ -192,6 +223,9 @@ export class UsersService implements OnApplicationBootstrap {
       data: { status: dto.status },
       select: SAFE_USER_SELECT,
     });
+    // Compte désactivé (ou repassé invité) : ses requêtes sont déjà refusées
+    // (JwtStrategy relit le statut), on coupe aussi ses websockets.
+    if (dto.status !== 'active') this.realtime.disconnectUser(id);
     this.notifyUsersChanged(companyId);
     return updated;
   }
@@ -318,8 +352,8 @@ export class UsersService implements OnApplicationBootstrap {
     return updated;
   }
 
-  // PIN choisi à la main par un manager — doit rester unique dans l'entreprise
-  // (resolveByPin, utilisé par l'enrôlement de badge, identifie par le PIN seul).
+  // PIN choisi à la main par un manager — reste unique dans l'entreprise
+  // (deux collègues avec le même PIN pourraient pointer l'un pour l'autre).
   async setPin(companyId: string, id: string, dto: SetPinDto) {
     await this.findOne(companyId, id);
     const taken = await this.pinsInUse(companyId, id);
@@ -449,29 +483,5 @@ export class UsersService implements OnApplicationBootstrap {
     let pin = randomPin();
     while (taken.has(pin)) pin = randomPin();
     return pin;
-  }
-
-  // Identification par le PIN seul (sans choix du nom) — ne sert plus qu'à
-  // l'enrôlement de badge au kiosk ; le pointage par PIN passe par verifyPin.
-  // Reste fiable car les PIN sont uniques par entreprise (generateUniquePin,
-  // setPin). Les PIN sont hashés donc pas de lookup direct — on compare
-  // contre chaque employé qui en a un ; acceptable pour une PME (20-100 pers).
-  async resolveByPin(companyId: string, pin: string) {
-    const candidates = await this.prisma.user.findMany({
-      where: { companyId, pinCodeHash: { not: null } },
-      select: { id: true, badgeCode: true, firstName: true, lastName: true, pinCodeHash: true },
-    });
-
-    for (const candidate of candidates) {
-      if (candidate.pinCodeHash && (await bcrypt.compare(pin, candidate.pinCodeHash))) {
-        return {
-          id: candidate.id,
-          badgeCode: candidate.badgeCode,
-          firstName: candidate.firstName,
-          lastName: candidate.lastName,
-        };
-      }
-    }
-    return null;
   }
 }

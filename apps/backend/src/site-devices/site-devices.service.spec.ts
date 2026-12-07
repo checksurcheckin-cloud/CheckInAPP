@@ -19,7 +19,7 @@ describe('SiteDevicesService', () => {
     user: { findUnique: jest.Mock; update: jest.Mock };
   };
   let jwt: { sign: jest.Mock };
-  let usersService: { resolveByPin: jest.Mock };
+  let usersService: { verifyPin: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -34,7 +34,7 @@ describe('SiteDevicesService', () => {
       user: { findUnique: jest.fn(), update: jest.fn() },
     };
     jwt = { sign: jest.fn().mockReturnValue('signed-token') };
-    usersService = { resolveByPin: jest.fn() };
+    usersService = { verifyPin: jest.fn() };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -136,31 +136,34 @@ describe('SiteDevicesService', () => {
 
   describe('enrollBadge', () => {
     it('rejects an invalid PIN', async () => {
-      usersService.resolveByPin.mockResolvedValue(null);
+      usersService.verifyPin.mockResolvedValue(null);
 
       await expect(
-        service.enrollBadge('company-a', { pin: '0000', badgeCode: 'NEWBADGE' }),
+        service.enrollBadge('company-a', { userId: 'user-1', pin: '0000', badgeCode: 'NEWBADGE' }),
       ).rejects.toThrow(UnauthorizedException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('refuses a badgeCode already attributed to a different employee', async () => {
-      usersService.resolveByPin.mockResolvedValue({ id: 'user-1', badgeCode: null });
+      usersService.verifyPin.mockResolvedValue({ id: 'user-1', badgeCode: null });
       prisma.user.findUnique.mockResolvedValue({ id: 'user-2' });
 
       await expect(
-        service.enrollBadge('company-a', { pin: '1234', badgeCode: 'TAKEN' }),
+        service.enrollBadge('company-a', { userId: 'user-1', pin: '1234', badgeCode: 'TAKEN' }),
       ).rejects.toThrow(ConflictException);
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
     it('links the badge to the employee identified by PIN', async () => {
-      usersService.resolveByPin.mockResolvedValue({ id: 'user-1', badgeCode: null });
+      usersService.verifyPin.mockResolvedValue({ id: 'user-1', badgeCode: null });
       prisma.user.findUnique.mockResolvedValue(null);
       prisma.user.update.mockResolvedValue({ id: 'user-1', badgeCode: 'NEWBADGE' });
 
-      await service.enrollBadge('company-a', { pin: '1234', badgeCode: 'NEWBADGE' });
+      await service.enrollBadge('company-a', { userId: 'user-1', pin: '1234', badgeCode: 'NEWBADGE' });
 
+      // Nom + PIN, rescopé par l'entreprise de la tablette et soumis au
+      // blocage après 5 échecs — jamais le PIN seul.
+      expect(usersService.verifyPin).toHaveBeenCalledWith('company-a', 'user-1', '1234');
       expect(prisma.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
         data: { badgeCode: 'NEWBADGE' },

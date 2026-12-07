@@ -113,6 +113,27 @@ export class ShiftsService {
     });
   }
 
+  // GET /shifts/:id : même filtre que findAll pour un employé (ses shifts
+  // publiés, ses seules assignations) — sans ça, il lisait n'importe quel
+  // shift de l'entreprise par son id, brouillons et titulaires compris.
+  async findOneFor(user: AuthenticatedUser, id: string) {
+    const isEmployee = user.role === 'employee';
+    const shift = await this.prisma.shift.findFirst({
+      where: {
+        id,
+        site: { companyId: user.companyId },
+        ...(isEmployee ? { assignments: { some: { userId: user.userId } }, status: 'published' } : {}),
+      },
+      include: {
+        assignments: { where: isEmployee ? { userId: user.userId } : undefined, include: { offers: true } },
+      },
+    });
+    if (!shift) {
+      throw new NotFoundException('Shift introuvable');
+    }
+    return shift;
+  }
+
   async findOne(companyId: string, id: string) {
     const shift = await this.prisma.shift.findFirst({
       where: { id, site: { companyId } },

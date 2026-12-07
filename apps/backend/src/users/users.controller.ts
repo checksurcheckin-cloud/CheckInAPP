@@ -42,7 +42,7 @@ export class UsersController {
   // comme avant (pas de changement de comportement par défaut).
   @Get()
   findAll(@CurrentUser() user: AuthenticatedUser, @Query('siteId') siteId?: string) {
-    return this.usersService.findAll(user.companyId, siteId);
+    return this.usersService.findAll(user.companyId, user.role, siteId);
   }
 
   // Code QR rotatif personnel (TOTP, 30s) affiché par checkin-mobile —
@@ -90,7 +90,7 @@ export class UsersController {
 
   @Get(':id')
   findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.usersService.findOne(user.companyId, id);
+    return this.usersService.findOneFor(user.companyId, id, user);
   }
 
   @Post('invite')

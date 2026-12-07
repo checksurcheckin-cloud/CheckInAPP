@@ -57,3 +57,29 @@ describe('AuthService.login', () => {
     await expect(service.login({ email: 'lea@example.be', password: 'bonmotdepasse' })).resolves.toHaveProperty('accessToken');
   });
 });
+
+describe('AuthService.refresh', () => {
+  beforeAll(() => {
+    process.env.JWT_REFRESH_SECRET = 'test-refresh';
+  });
+
+  it('refuses a refresh token issued before a password change', async () => {
+    const issuedAt = 1_800_000_000;
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'u1',
+          companyId: 'c1',
+          role: 'employee',
+          status: 'active',
+          sessionsRevokedAt: new Date((issuedAt + 60) * 1000),
+        }),
+      },
+    };
+    const jwt = { verify: jest.fn().mockReturnValue({ sub: 'u1', companyId: 'c1', role: 'employee', iat: issuedAt }), sign: jest.fn() };
+    const service = new AuthService(prisma as never, jwt as never);
+
+    await expect(service.refresh('old-refresh-token')).rejects.toThrow(UnauthorizedException);
+    expect(jwt.sign).not.toHaveBeenCalled();
+  });
+});

@@ -6,6 +6,7 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { corsOrigin } from './security/cors';
+import { assertJwtSecrets } from './security/jwt-secrets';
 
 // Railway ignore railway.json (Config as Code abandonné pour ce service) et
 // donc son Pre-deploy : une migration n'y a jamais été appliquée et toute
@@ -29,6 +30,7 @@ function applyMigrationsOnRailway() {
 }
 
 async function bootstrap() {
+  assertJwtSecrets();
   applyMigrationsOnRailway();
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
@@ -46,7 +48,17 @@ async function bootstrap() {
   // navigateur (security/cors.ts) ; les apps mobiles ne sont pas concernées.
   app.enableCors({ origin: corsOrigin });
 
-  // Doc API auto-générée, servie sur /api-docs — c'est le contrat partagé avec le mobile
+  // Doc API auto-générée, servie sur /api-docs — c'est le contrat partagé
+  // avec le mobile. Jamais en production (elle décrit toute l'API à qui la
+  // demande) sauf API_DOCS=true.
+  const docsEnabled =
+    process.env.API_DOCS === 'true' || (!isOnRailway() && process.env.NODE_ENV !== 'production');
+  if (docsEnabled) setupApiDocs(app);
+
+  await app.listen(process.env.PORT ?? 3000);
+}
+
+function setupApiDocs(app: NestExpressApplication) {
   const config = new DocumentBuilder()
     .setTitle('Horaires API')
     .setDescription('API de gestion des horaires, pointage et shifts')
@@ -55,7 +67,5 @@ async function bootstrap() {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api-docs', app, document);
-
-  await app.listen(process.env.PORT ?? 3000);
 }
 bootstrap();

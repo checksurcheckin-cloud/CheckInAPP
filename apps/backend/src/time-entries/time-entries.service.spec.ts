@@ -18,7 +18,7 @@ describe('TimeEntriesService', () => {
     auditLog: { create: jest.Mock };
     $transaction: jest.Mock;
   };
-  let usersService: { resolveByPin: jest.Mock; verifyPin: jest.Mock };
+  let usersService: { verifyPin: jest.Mock };
   let rotatingQrService: { decodePayload: jest.Mock; verifyCode: jest.Mock };
   let realtime: { emitToCompany: jest.Mock };
   let notifications: { notifyOfflineClockRejected: jest.Mock };
@@ -39,7 +39,7 @@ describe('TimeEntriesService', () => {
       $transaction: jest.fn(),
     };
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(prisma));
-    usersService = { resolveByPin: jest.fn(), verifyPin: jest.fn() };
+    usersService = { verifyPin: jest.fn() };
     rotatingQrService = { decodePayload: jest.fn(), verifyCode: jest.fn() };
     realtime = { emitToCompany: jest.fn() };
     notifications = { notifyOfflineClockRejected: jest.fn() };
@@ -169,7 +169,6 @@ describe('TimeEntriesService', () => {
       });
 
       expect(usersService.verifyPin).toHaveBeenCalledWith('company-a', 'user-1', '4321');
-      expect(usersService.resolveByPin).not.toHaveBeenCalled();
       expect(prisma.timeEntry.create).toHaveBeenCalledWith({
         data: expect.objectContaining({ userId: 'user-1', source: 'pin_code' }),
       });
@@ -462,19 +461,6 @@ describe('TimeEntriesService', () => {
       });
 
       expect(prisma.timeEntry.create).toHaveBeenCalled();
-    });
-
-    it('rejects a qr_scan_own_phone entry on a device from another company', async () => {
-      prisma.siteDevice.findFirst.mockResolvedValue(null);
-
-      await expect(
-        service.createSelf(user, {
-          type: 'clock_in' as any,
-          source: 'qr_scan_own_phone',
-          deviceId: 'device-of-company-b',
-        }),
-      ).rejects.toThrow(NotFoundException);
-      expect(prisma.timeEntry.create).not.toHaveBeenCalled();
     });
 
     it('creates the entry for the authenticated user, never a userId from the body', async () => {

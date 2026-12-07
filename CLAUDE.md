@@ -756,9 +756,9 @@ Cible : PME de 20-100 employés par site.
       l'employé lui-même (profil checkin-mobile, `GET /users/me/pin`). Ne
       jamais remplacer la vérification bcrypt par une comparaison du PIN
       déchiffré.
-    - L'unicité par entreprise n'est plus nécessaire au pointage (le nom est
-      choisi avant), mais reste garantie pour `resolveByPin`, qui identifie
-      encore par le PIN seul pour l'enrôlement de badge.
+    - Le PIN reste unique dans l'entreprise. Plus rien n'identifie par le
+      PIN seul : l'enrôlement de badge passe aussi par nom + PIN
+      (`verifyPin`, décision #55).
     - Comptes antérieurs (PIN seulement haché, donc illisible) : un nouveau
       PIN leur est attribué au démarrage du backend
       (`UsersService.onApplicationBootstrap` → `backfillMissingPins`,
@@ -959,7 +959,8 @@ Cible : PME de 20-100 employés par site.
       La gestion des sites est de toute façon réservée à l'admin
       (décision #37).
     - Restent volontairement non filtrés (lecture d'annuaire, aussi utilisés
-      par l'app mobile pour afficher des noms) : `GET /sites`, `GET /users`,
+      par l'app mobile pour afficher des noms) : `GET /sites`, `GET /users`
+      (réduit aux noms pour un employé, décision #55),
       `GET /availabilities`. web-manager filtre ses listes déroulantes via
       `GET /users/me/scope` (`lib/siteScope.ts` → `loadManagedSites`, qui
       renvoie tous les sites + ceux gérés) : un manager limité **arrive sur
@@ -1641,6 +1642,37 @@ Cible : PME de 20-100 employés par site.
       des magasins qui pointent et depuis quand, lien vers Tablettes —
       affiché à toute heure (consultation, pas d'interruption).
 
+55. **Durcissement après l'audit de sécurité du 7 déc. 2026.**
+    - **Sessions** : `JwtStrategy` relit le compte à chaque requête
+      (`auth/session.ts`, `loadActiveSession`) — désactivé = 401 tout de
+      suite, rôle et entreprise pris en base, pas dans le jeton.
+      `User.sessionsRevokedAt` : tout jeton (accès, refresh, websocket) émis
+      avant est refusé ; posé quand le mot de passe est choisi
+      (`AccountService.setPassword`). Les websockets d'un compte désactivé ou
+      révoqué sont coupés (`RealtimeGateway.disconnectUser`).
+    - **Secrets JWT** vérifiés au démarrage (`security/jwt-secrets.ts`) :
+      accès, refresh et tablette présents et tous différents, sinon le
+      backend refuse de démarrer ; le secret plateforme doit aussi différer
+      du refresh.
+    - **Annuaire** : pour un employé, `GET /users` et `GET /users/:id` (sauf
+      sa propre fiche) ne renvoient que id, nom, rôle, statut et site —
+      jamais email, naissance, contrat, matricule ni `badgeCode` (RGPD ; un
+      badge sert à pointer).
+    - **`GET /shifts/:id`** : même filtre que la liste pour un employé (ses
+      shifts publiés, ses assignations) — `ShiftsService.findOneFor`.
+    - **Pointage depuis le téléphone = GPS seulement** : l'ancien
+      `POST /time-entries/self` `qr_scan_own_phone` + `deviceId` est
+      supprimé (un `deviceId` suffisait, l'employé pouvait pointer de chez
+      lui comme s'il avait scanné sur place). Le QR passe par la tablette.
+    - **Enrôlement de badge** (`POST /site-devices/enroll-badge`) : nom +
+      PIN (`userId` + `pin`, `verifyPin`, blocage après 5 échecs) au lieu du
+      PIN seul, qui se devinait sans limite. `resolveByPin` supprimé.
+    - **`/api-docs`** (Swagger) seulement hors production, ou avec
+      `API_DOCS=true`.
+    - Reste à faire (attend Resend, voir décision #49) : un manager peut
+      encore repasser un autre manager en « Invité » et prendre son compte via
+      « Nouveau lien à copier ».
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.
@@ -1690,7 +1722,8 @@ reste "à faire".
   "Connu manquant" ci-dessous)
 - `AuthModule` fonctionnel : register, login, refresh, stratégie JWT.
   Le logout (checkin-mobile) est **purement client** (vide le stockage local)
-  — aucun endpoint de révocation de refresh token côté backend
+  — pas d'endpoint de déconnexion ; les sessions sont révoquées au changement
+  de mot de passe et coupées à la désactivation (décision #55)
 - `TenantScopeGuard` et `JwtAuthGuard` (+ `DeviceAuthGuard`/`DeviceJwtStrategy`
   pour l'auth appareil de checkin-pos)
 - Tous les modules backend ont leur logique métier écrite, avec test unitaire
@@ -1801,9 +1834,9 @@ reste "à faire".
   Push Security » est activé sur le projet Expo.
 
 **Connu manquant / dette identifiée** :
-1. Pas de révocation de session côté backend (voir logout ci-dessus) — à
-   traiter avant toute exigence de sécurité plus stricte (déconnexion à
-   distance, expiration forcée)
+1. Révocation de session partielle (décision #55) : changement de mot de
+   passe et désactivation. Pas encore de « déconnecter tous mes appareils »
+   ni de déconnexion à distance par un manager
 2. `AuditLog` : écrit pour la conformité (#39), les codes de paie (#43), la
    clôture et l'export (#45, #46) et chaque geste manager sur le pointage
    (#52) — pas encore pour les autres actions (planning, équipe, réglages)

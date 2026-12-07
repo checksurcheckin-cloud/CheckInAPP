@@ -196,11 +196,13 @@ export class ApiClient {
     });
   }
 
-  enrollBadge(pin: string, badgeCode: string) {
+  // L'employé choisit son nom (getKioskEmployees) puis tape son PIN, comme au
+  // pointage par PIN.
+  enrollBadge(userId: string, pin: string, badgeCode: string) {
     return this.request<{ id: string; firstName: string; lastName: string; badgeCode: string }>(
       'POST',
       '/site-devices/enroll-badge',
-      { pin, badgeCode },
+      { userId, pin, badgeCode },
     );
   }
 

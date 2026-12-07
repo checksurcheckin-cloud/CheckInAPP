@@ -100,12 +100,13 @@ export class SiteDevicesService {
     return this.usersService.listKioskEmployees(device.companyId, device.siteId);
   }
 
-  // Un employé identifié par son PIN peut lier un nouveau badge à son compte
-  // directement au kiosk, sans passer par le panel manager (§2.8).
+  // Un employé identifié par son nom et son PIN peut lier un nouveau badge à
+  // son compte directement au kiosk, sans passer par le panel manager (§2.8).
+  // verifyPin rescope userId par companyId et bloque après 5 échecs.
   async enrollBadge(companyId: string, dto: EnrollBadgeDto) {
-    const user = await this.usersService.resolveByPin(companyId, dto.pin);
+    const user = await this.usersService.verifyPin(companyId, dto.userId, dto.pin);
     if (!user) {
-      throw new UnauthorizedException('PIN invalide');
+      throw new UnauthorizedException('PIN incorrect');
     }
 
     const existing = await this.prisma.user.findUnique({ where: { badgeCode: dto.badgeCode } });

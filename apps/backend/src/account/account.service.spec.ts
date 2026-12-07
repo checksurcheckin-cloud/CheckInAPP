@@ -5,6 +5,7 @@ import { AccountService, hashToken } from './account.service';
 describe('AccountService', () => {
   let prisma: any;
   let mail: { send: jest.Mock };
+  let realtime: { disconnectUser: jest.Mock };
   let service: AccountService;
   let tx: any;
 
@@ -32,7 +33,8 @@ describe('AccountService', () => {
       $transaction: jest.fn((arg: unknown) => (typeof arg === 'function' ? (arg as (t: unknown) => unknown)(tx) : arg)),
     };
     mail = { send: jest.fn().mockResolvedValue(true) };
-    service = new AccountService(prisma, mail as never);
+    realtime = { disconnectUser: jest.fn() };
+    service = new AccountService(prisma, mail as never, realtime as never);
   });
 
   describe('sendInvitation', () => {
@@ -141,6 +143,13 @@ describe('AccountService', () => {
       expect(data.status).toBe('active');
       expect(await bcrypt.compare('motdepasse', data.passwordHash)).toBe(true);
       expect(tx.accountToken.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u1', usedAt: null } });
+    });
+
+    it('cuts every session opened with the old password', async () => {
+      prisma.accountToken.findFirst.mockResolvedValue(token('password_reset', 'active'));
+      await service.setPassword('raw-token', 'motdepasse');
+      expect(tx.user.update.mock.calls[0][0].data.sessionsRevokedAt).toBeInstanceOf(Date);
+      expect(realtime.disconnectUser).toHaveBeenCalledWith('u1');
     });
 
     it('does not change the status on a password reset', async () => {

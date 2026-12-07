@@ -228,6 +228,10 @@ model User {
   company              Company        @relation(fields: [companyId], references: [id])
   email                String         @unique
   passwordHash         String         @map("password_hash")
+  // Tout jeton (accès ou rafraîchissement) émis avant cette date est refusé
+  // (JwtStrategy, AuthService.refresh, websocket) : posé quand le mot de
+  // passe change, pour couper un appareil volé ou une session usurpée.
+  sessionsRevokedAt    DateTime?      @map("sessions_revoked_at")
   firstName            String         @map("first_name")
   lastName             String         @map("last_name")
   role                 UserRole       @default(employee)

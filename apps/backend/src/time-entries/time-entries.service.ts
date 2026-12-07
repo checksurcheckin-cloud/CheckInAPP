@@ -130,21 +130,10 @@ export class TimeEntriesService {
   }
 
   async createSelf(user: AuthenticatedUser, dto: CreateSelfTimeEntryDto) {
-    await this.ensureSelfClockInAllowed(user.userId, dto.source);
+    await this.ensureGpsClockInAllowed(user.userId);
 
     let siteId: string;
-    let deviceId: string | undefined;
-
-    if (dto.source === 'qr_scan_own_phone') {
-      const device = await this.prisma.siteDevice.findFirst({
-        where: { id: dto.deviceId, site: { companyId: user.companyId } },
-      });
-      if (!device) {
-        throw new NotFoundException('Terminal introuvable');
-      }
-      siteId = device.siteId;
-      deviceId = device.id;
-    } else if (dto.siteId) {
+    if (dto.siteId) {
       const site = await this.prisma.site.findFirst({
         where: { id: dto.siteId, companyId: user.companyId },
       });
@@ -153,19 +142,18 @@ export class TimeEntriesService {
       }
       siteId = site.id;
     } else {
-      siteId = await this.resolveGpsSite(user, dto.type, dto.geoLat as number, dto.geoLng as number);
+      siteId = await this.resolveGpsSite(user, dto.type, dto.geoLat, dto.geoLng);
     }
 
     const entry = await this.prisma.timeEntry.create({
       data: {
         userId: user.userId,
         siteId,
-        deviceId,
         type: dto.type,
         timestamp: new Date(),
-        geoLat: dto.source === 'gps' ? dto.geoLat : undefined,
-        geoLng: dto.source === 'gps' ? dto.geoLng : undefined,
-        source: dto.source,
+        geoLat: dto.geoLat,
+        geoLng: dto.geoLng,
+        source: 'gps',
       },
     });
 
@@ -546,17 +534,13 @@ export class TimeEntriesService {
   // décisions #9 et #35) : le GPS suit gpsClockInEnabled, l'ancien chemin QR
   // côté téléphone suit mobileClockInEnabled. Surcharge individuelle >
   // réglage entreprise, voir resolveClockInSettings.
-  private async ensureSelfClockInAllowed(userId: string, source: CreateSelfTimeEntryDto['source']) {
+  private async ensureGpsClockInAllowed(userId: string) {
     const requester = await this.prisma.user.findUnique({
       where: { id: userId },
       select: CLOCK_IN_SETTINGS_SELECT,
     });
-    const settings = resolveClockInSettings(requester);
-    if (source === 'gps' && !settings.gpsClockInEnabled) {
+    if (!resolveClockInSettings(requester).gpsClockInEnabled) {
       throw new ForbiddenException("Le pointage GPS n'est pas autorisé pour cet utilisateur");
-    }
-    if (source !== 'gps' && !settings.mobileClockInEnabled) {
-      throw new ForbiddenException(MOBILE_CLOCK_IN_DISABLED_MESSAGE);
     }
   }
 }

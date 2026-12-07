@@ -1,16 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-
-interface JwtPayload {
-  sub: string;
-  companyId: string;
-  role: string;
-}
+import { PrismaService } from '../prisma/prisma.service';
+import { loadActiveSession, UserJwtPayload } from './session';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor() {
+  constructor(private readonly prisma: PrismaService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -18,8 +14,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  // Le retour de validate() devient req.user dans les controllers
-  async validate(payload: JwtPayload) {
-    return { userId: payload.sub, companyId: payload.companyId, role: payload.role };
+  // Le retour de validate() devient req.user dans les controllers. Compte
+  // relu en base (session.ts) : désactivé, révoqué ou supprimé => 401.
+  async validate(payload: UserJwtPayload) {
+    const session = await loadActiveSession(this.prisma, payload);
+    if (!session) {
+      throw new UnauthorizedException('Session expirée, reconnectez-vous');
+    }
+    return session;
   }
 }

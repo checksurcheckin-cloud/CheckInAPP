@@ -229,6 +229,32 @@ describe('ShiftsService', () => {
     });
   });
 
+  describe('findOneFor', () => {
+    it("gives an employee only their own published shift, never a colleague's or a draft", async () => {
+      prisma.shift.findFirst.mockResolvedValue(null);
+      const employee = { userId: 'user-1', companyId: 'company-a', role: 'employee' };
+
+      await expect(service.findOneFor(employee, 'shift-1')).rejects.toThrow(NotFoundException);
+
+      const { where, include } = prisma.shift.findFirst.mock.calls[0][0];
+      expect(where).toEqual({
+        id: 'shift-1',
+        site: { companyId: 'company-a' },
+        assignments: { some: { userId: 'user-1' } },
+        status: 'published',
+      });
+      expect(include.assignments.where).toEqual({ userId: 'user-1' });
+    });
+
+    it('lets a manager read any shift of the company', async () => {
+      prisma.shift.findFirst.mockResolvedValue({ id: 'shift-1' });
+
+      await service.findOneFor({ userId: 'm', companyId: 'company-a', role: 'manager' }, 'shift-1');
+
+      expect(prisma.shift.findFirst.mock.calls[0][0].where).toEqual({ id: 'shift-1', site: { companyId: 'company-a' } });
+    });
+  });
+
   describe('create', () => {
     it('refuses to create a shift on a site from another company', async () => {
       prisma.site.findFirst.mockResolvedValue(null);

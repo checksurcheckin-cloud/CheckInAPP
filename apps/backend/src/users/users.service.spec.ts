@@ -10,7 +10,7 @@ process.env.PIN_ENCRYPTION_KEY = 'a'.repeat(64);
 
 describe('UsersService', () => {
   let service: UsersService;
-  let realtime: { emitToCompany: jest.Mock };
+  let realtime: { emitToCompany: jest.Mock; disconnectUser: jest.Mock };
   let prisma: {
     user: {
       findMany: jest.Mock;
@@ -57,7 +57,7 @@ describe('UsersService', () => {
       managedSite: { deleteMany: jest.fn(), createMany: jest.fn() },
       $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
-    realtime = { emitToCompany: jest.fn() };
+    realtime = { emitToCompany: jest.fn(), disconnectUser: jest.fn() };
 
     const module = await Test.createTestingModule({
       providers: [
@@ -73,7 +73,7 @@ describe('UsersService', () => {
   it('scopes findAll() by companyId and never selects passwordHash/pinCodeHash', async () => {
     prisma.user.findMany.mockResolvedValue([]);
 
-    await service.findAll('company-a');
+    await service.findAll('company-a', 'manager');
 
     const call = prisma.user.findMany.mock.calls[0][0];
     expect(call.where).toEqual({ companyId: 'company-a' });
@@ -84,13 +84,37 @@ describe('UsersService', () => {
   it('filters findAll() to a site (plus unassigned employees and any manager/admin) when siteId is given', async () => {
     prisma.user.findMany.mockResolvedValue([]);
 
-    await service.findAll('company-a', 'site-1');
+    await service.findAll('company-a', 'manager', 'site-1');
 
     const call = prisma.user.findMany.mock.calls[0][0];
     expect(call.where).toEqual({
       companyId: 'company-a',
       OR: [{ siteId: 'site-1' }, { siteId: null }, { role: { not: 'employee' } }],
     });
+  });
+
+  it('gives an employee only names from the directory — no email, birth date, payroll id or badge', async () => {
+    prisma.user.findMany.mockResolvedValue([]);
+
+    await service.findAll('company-a', 'employee');
+
+    const { select } = prisma.user.findMany.mock.calls[0][0];
+    expect(select).toEqual(expect.objectContaining({ id: true, firstName: true, lastName: true }));
+    for (const field of ['email', 'birthDate', 'externalPayrollId', 'badgeCode', 'contractType', 'weeklyContractHours', 'payrollStatus']) {
+      expect(select[field]).toBeUndefined();
+    }
+  });
+
+  it("shows an employee a colleague's reduced profile but their own full one", async () => {
+    prisma.user.findFirst.mockResolvedValue({ id: 'x' });
+    const employee = { userId: 'me', role: 'employee' };
+
+    await service.findOneFor('company-a', 'colleague', employee);
+    expect(prisma.user.findFirst.mock.calls[0][0].where).toEqual({ id: 'colleague', companyId: 'company-a' });
+    expect(prisma.user.findFirst.mock.calls[0][0].select.birthDate).toBeUndefined();
+
+    await service.findOneFor('company-a', 'me', employee);
+    expect(prisma.user.findFirst.mock.calls[1][0].select.birthDate).toBe(true);
   });
 
   it('never returns a user belonging to another company', async () => {
@@ -589,45 +613,4 @@ describe('UsersService', () => {
     });
   });
 
-  describe('resolveByPin', () => {
-    it('scopes candidates to companyId and only considers users with a PIN set', async () => {
-      prisma.user.findMany.mockResolvedValue([]);
-
-      await service.resolveByPin('company-a', '1234');
-
-      expect(prisma.user.findMany).toHaveBeenCalledWith({
-        where: { companyId: 'company-a', pinCodeHash: { not: null } },
-        select: { id: true, badgeCode: true, firstName: true, lastName: true, pinCodeHash: true },
-      });
-    });
-
-    it('returns null when no candidate matches the PIN', async () => {
-      const pinCodeHash = await bcrypt.hash('4321', 4);
-      prisma.user.findMany.mockResolvedValue([
-        { id: 'user-1', badgeCode: null, firstName: 'A', lastName: 'B', pinCodeHash },
-      ]);
-
-      const result = await service.resolveByPin('company-a', '0000');
-
-      expect(result).toBeNull();
-    });
-
-    it('identifies the employee by PIN alone, without ever leaking the hash', async () => {
-      const pinCodeHash = await bcrypt.hash('4321', 4);
-      prisma.user.findMany.mockResolvedValue([
-        {
-          id: 'user-1',
-          badgeCode: null,
-          firstName: 'A',
-          lastName: 'One',
-          pinCodeHash: await bcrypt.hash('9999', 4),
-        },
-        { id: 'user-2', badgeCode: 'BADGE2', firstName: 'B', lastName: 'Two', pinCodeHash },
-      ]);
-
-      const result = await service.resolveByPin('company-a', '4321');
-
-      expect(result).toEqual({ id: 'user-2', badgeCode: 'BADGE2', firstName: 'B', lastName: 'Two' });
-    });
-  });
 });

@@ -8,12 +8,8 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { corsOrigin } from '../security/cors';
-
-interface JwtPayload {
-  sub: string;
-  companyId: string;
-  role: string;
-}
+import { PrismaService } from '../prisma/prisma.service';
+import { loadActiveSession, UserJwtPayload } from '../auth/session';
 
 // Un seul canal websocket pour toute l'app (web-manager + checkin-mobile) —
 // chaque client rejoint uniquement la "room" de sa propre entreprise à la
@@ -37,12 +33,15 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   @WebSocketServer()
   private server!: Server;
 
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   // Authentification au handshake, pas par requête : le token JWT déjà émis
   // par /auth/login est passé une fois à la connexion (socket.auth), jamais
   // rejoué à chaque message.
-  handleConnection(client: Socket) {
+  async handleConnection(client: Socket) {
     const token =
       (client.handshake.auth?.token as string | undefined) ??
       (client.handshake.query?.token as string | undefined);
@@ -53,13 +52,31 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     }
 
     try {
-      const payload = this.jwt.verify<JwtPayload>(token);
-      void client.join(`company:${payload.companyId}`);
+      const payload = this.jwt.verify<UserJwtPayload>(token);
+      // Même contrôle que les requêtes HTTP (JwtStrategy) : compte actif,
+      // sessions non révoquées depuis l'émission du jeton.
+      const session = await loadActiveSession(this.prisma, payload);
+      if (!session) {
+        client.disconnect(true);
+        return;
+      }
+      await client.join(`company:${session.companyId}`);
       // Room personnelle, pour ce qui ne concerne qu'un seul utilisateur
       // (ses notifications) — voir emitToUser.
-      void client.join(`user:${payload.sub}`);
+      await client.join(`user:${session.userId}`);
     } catch {
       client.disconnect(true);
+    }
+  }
+
+  // Coupe tout de suite les websockets d'un compte (désactivé, ou sessions
+  // révoquées) : sinon il continuerait de recevoir les signaux de son
+  // entreprise jusqu'à ce qu'il se déconnecte de lui-même.
+  disconnectUser(userId: string) {
+    try {
+      this.server?.in(`user:${userId}`).disconnectSockets(true);
+    } catch (err) {
+      this.logger.warn(`Déconnexion websocket impossible pour user:${userId}: ${err}`);
     }
   }
 

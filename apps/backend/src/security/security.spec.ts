@@ -4,6 +4,7 @@ import { FixedWindowLimiter } from './rate-limiter';
 import { RATE_LIMITS, RateLimitGuard, resetRateLimits } from './rate-limit.guard';
 import { isAllowedOrigin } from './cors';
 import { LoginAttempts } from './login-attempts';
+import { assertJwtSecrets, jwtSecretProblems } from './jwt-secrets';
 
 describe('FixedWindowLimiter', () => {
   it('allows up to the limit, then refuses until the window ends', () => {
@@ -88,5 +89,22 @@ describe('LoginAttempts', () => {
     attempts.recordSuccess('lea@example.be');
     attempts.recordFailure('lea@example.be');
     expect(() => attempts.ensureNotLocked('lea@example.be')).not.toThrow();
+  });
+});
+
+describe('jwtSecretProblems', () => {
+  const ok = { JWT_ACCESS_SECRET: 'a', JWT_REFRESH_SECRET: 'r', JWT_DEVICE_SECRET: 'd' };
+
+  it('accepts three distinct secrets', () => {
+    expect(jwtSecretProblems(ok)).toEqual([]);
+  });
+
+  it('refuses a missing refresh secret (it would fall back to the access secret)', () => {
+    expect(jwtSecretProblems({ ...ok, JWT_REFRESH_SECRET: undefined })).toEqual(['JWT_REFRESH_SECRET manquant']);
+  });
+
+  it('refuses a refresh secret equal to the access secret', () => {
+    expect(jwtSecretProblems({ ...ok, JWT_REFRESH_SECRET: 'a' })).toEqual(['JWT_ACCESS_SECRET et JWT_REFRESH_SECRET identiques']);
+    expect(() => assertJwtSecrets({ ...ok, JWT_REFRESH_SECRET: 'a' })).toThrow(/identiques/);
   });
 });

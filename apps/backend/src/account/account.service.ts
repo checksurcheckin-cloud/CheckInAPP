@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
 import type { AccountTokenType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { MailService, publicApiUrl } from './mail.service';
 import { invitationEmail, passwordResetEmail } from './account-emails';
 
@@ -31,6 +32,7 @@ export class AccountService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    private readonly realtime: RealtimeGateway,
   ) {}
 
   // Un nouveau lien remplace les précédents du même type encore inutilisés :
@@ -169,11 +171,15 @@ export class AccountService {
         where: { id: token.user.id },
         data: {
           passwordHash,
+          // Nouveau mot de passe = toutes les sessions ouvertes avec l'ancien
+          // sont coupées (appareil volé, session usurpée).
+          sessionsRevokedAt: new Date(),
           ...(token.type === 'invitation' && token.user.status === 'invited' ? { status: 'active' } : {}),
         },
       });
       await tx.accountToken.deleteMany({ where: { userId: token.user.id, usedAt: null } });
     });
+    this.realtime.disconnectUser(token.user.id);
     return { email: token.user.email, role: token.user.role };
   }
 }

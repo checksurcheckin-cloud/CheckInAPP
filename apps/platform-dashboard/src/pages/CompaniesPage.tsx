@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { PLAN_LABELS, STATUS_LABELS, formatDate, timeAgo } from '../lib/format';
 import type { SubscriptionPlan, SubscriptionStatus } from '../lib/types';
 import { PageHeader, QueryState, StatusBadge } from '../components/ui';
@@ -11,6 +12,8 @@ type StatusFilter = SubscriptionStatus | 'none' | '';
 
 export function CompaniesPage() {
   const navigate = useNavigate();
+  const { admin } = useAuth();
+  const canCreate = admin?.role === 'owner' || admin?.role === 'admin';
   const { data, isPending, error } = useQuery({ queryKey: ['companies'], queryFn: api.companies });
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
@@ -26,7 +29,18 @@ export function CompaniesPage() {
 
   return (
     <div>
-      <PageHeader title="Entreprises" subtitle={data ? `${data.length} entreprise${data.length > 1 ? 's' : ''} cliente${data.length > 1 ? 's' : ''}` : undefined} />
+      <PageHeader
+        title="Entreprises"
+        subtitle={data ? `${data.length} entreprise${data.length > 1 ? 's' : ''} cliente${data.length > 1 ? 's' : ''}` : undefined}
+        actions={
+          canCreate ? (
+            <Link className="btn btn-primary" to="/companies/new">
+              <Plus size={15} />
+              Nouvelle entreprise
+            </Link>
+          ) : undefined
+        }
+      />
       <div className="toolbar">
         <label className="search">
           <Search size={15} />

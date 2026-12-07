@@ -1121,6 +1121,17 @@ Cible : PME de 20-100 employés par site.
     - `Subscription` (une par entreprise, absente = essai non configuré) est
       gérée à la main : pas de paiement en ligne, et `suspended` / `canceled`
       ne bloquent pas encore le login des entreprises. Pas d'impersonation.
+    - **Nouvelle entreprise depuis la console** (en attendant l'inscription
+      en ligne ; aucune app n'appelle `POST /auth/register`) : bouton
+      « Nouvelle entreprise » (owner / admin, page `/companies/new`),
+      `POST /platform/companies` (`PlatformCompaniesService`) — l'entreprise,
+      son abonnement (essai par défaut) et son premier admin en compte
+      « invité », créé par `UsersService.invite` comme depuis web-manager
+      (PIN compris). L'équipe ne connaît jamais son mot de passe : il le
+      choisit par l'invitation, envoyée par email ; si l'email ne part pas
+      (Resend absent), la console affiche à la place un lien à transmettre
+      soi-même. Email déjà pris = 409 avant toute création. Tracé
+      (`company.create`).
     - `SiteDevice.lastSeenAt` : mis à jour par `DeviceJwtStrategy` (au plus une
       fois par minute) ; « en ligne » = activité dans les 10 dernières minutes.
     - La migration s'applique comme les autres au démarrage du backend sur

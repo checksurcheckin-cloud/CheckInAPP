@@ -98,3 +98,25 @@ export interface SubscriptionUpdate {
   currentPeriodEnd?: string | null;
   notes?: string | null;
 }
+
+// POST /platform/companies : nouvelle entreprise + son premier admin, invité.
+export interface NewCompany {
+  companyName: string;
+  adminFirstName: string;
+  adminLastName: string;
+  adminEmail: string;
+  plan?: SubscriptionPlan;
+  status?: SubscriptionStatus;
+  seats?: number | null;
+  trialEndsAt?: string | null;
+  notes?: string | null;
+}
+
+export interface CreatedCompany {
+  company: { id: string; name: string };
+  adminEmail: string;
+  // false = pas d'email envoyé (service d'emails absent) : lien à transmettre.
+  invitationEmailSent: boolean;
+  invitationLink: string | null;
+  invitationExpiresAt: string | null;
+}

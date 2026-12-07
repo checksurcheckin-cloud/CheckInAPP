@@ -2,8 +2,10 @@ import type {
   AuditEntry,
   CompanyDetail,
   CompanyRow,
+  CreatedCompany,
   DeviceRow,
   Health,
+  NewCompany,
   Overview,
   PlatformAdmin,
   Subscription,
@@ -74,6 +76,7 @@ export const api = {
   overview: () => request<Overview>('GET', '/platform/overview'),
   companies: () => request<CompanyRow[]>('GET', '/platform/companies'),
   company: (id: string) => request<CompanyDetail>('GET', `/platform/companies/${id}`),
+  createCompany: (input: NewCompany) => request<CreatedCompany>('POST', '/platform/companies', input),
   updateSubscription: (id: string, update: SubscriptionUpdate) =>
     request<Subscription>('PATCH', `/platform/companies/${id}/subscription`, update),
   devices: () => request<DeviceRow[]>('GET', '/platform/devices'),

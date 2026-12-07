@@ -5,7 +5,8 @@ import { CurrentPlatformAdmin, PlatformAuthGuard, PlatformPublic, PlatformRoles 
 import { AuthenticatedPlatformAdmin } from './platform-jwt';
 import { PlatformAuthService } from './platform-auth.service';
 import { PlatformService } from './platform.service';
-import { PlatformLoginDto, UpdateSubscriptionDto } from './dto/platform.dto';
+import { CreateCompanyDto, PlatformLoginDto, UpdateSubscriptionDto } from './dto/platform.dto';
+import { PlatformCompaniesService } from './platform-companies.service';
 
 // Console interne de l'équipe CheckInApp (apps/platform-dashboard). Toutes
 // les routes passent par PlatformAuthGuard — JAMAIS JwtAuthGuard : un token
@@ -18,6 +19,7 @@ export class PlatformController {
   constructor(
     private readonly auth: PlatformAuthService,
     private readonly platform: PlatformService,
+    private readonly companies: PlatformCompaniesService,
   ) {}
 
   @PlatformPublic()
@@ -42,6 +44,13 @@ export class PlatformController {
   @Get('companies')
   listCompanies() {
     return this.platform.listCompanies();
+  }
+
+  // Nouvelle entreprise + son premier admin (invité), tracé dans le journal.
+  @Post('companies')
+  @PlatformRoles('owner', 'admin')
+  createCompany(@CurrentPlatformAdmin() admin: AuthenticatedPlatformAdmin, @Body() dto: CreateCompanyDto) {
+    return this.companies.createCompany(admin, dto);
   }
 
   @Get('companies/:id')

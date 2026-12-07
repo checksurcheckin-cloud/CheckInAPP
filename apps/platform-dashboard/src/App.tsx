@@ -8,6 +8,7 @@ import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { CompaniesPage } from './pages/CompaniesPage';
 import { CompanyDetailPage } from './pages/CompanyDetailPage';
+import { NewCompanyPage } from './pages/NewCompanyPage';
 import { DevicesPage } from './pages/DevicesPage';
 import { HealthPage } from './pages/HealthPage';
 import { AuditPage } from './pages/AuditPage';
@@ -41,6 +42,7 @@ function Root() {
       <Routes>
         <Route path="/" element={<OverviewPage />} />
         <Route path="/companies" element={<CompaniesPage />} />
+        <Route path="/companies/new" element={<NewCompanyPage />} />
         <Route path="/companies/:id" element={<CompanyDetailPage />} />
         <Route path="/devices" element={<DevicesPage />} />
         <Route path="/health" element={<HealthPage />} />

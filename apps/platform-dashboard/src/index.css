@@ -556,6 +556,32 @@ textarea:focus {
 .btn-block {
   width: 100%;
 }
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+.btn-secondary:hover:not(:disabled) {
+  background: var(--subtle);
+}
+a.btn {
+  text-decoration: none;
+}
+/* Lien d'invitation à copier (nouvelle entreprise). */
+.link-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin: 12px 0;
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.link-box .mono {
+  flex: 1;
+  word-break: break-all;
+}
 .btn-ghost-dark {
   background: var(--sidebar-2);
   color: var(--sidebar-text);

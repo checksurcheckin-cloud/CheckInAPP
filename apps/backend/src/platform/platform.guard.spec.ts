@@ -7,6 +7,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { PlatformModule } from './platform.module';
+import { UsersModule } from '../users/users.module';
+import { UsersService } from '../users/users.service';
+import { AccountService } from '../account/account.service';
 import { PLATFORM_AUDIENCE } from './platform-jwt';
 
 // Secrets de test, posés avant la création des stratégies (lus à leur
@@ -59,7 +62,10 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
     ...LEAKY,
   };
 
-  const prisma = {
+  const prisma: any = {
+    $transaction: jest.fn((arg: unknown) =>
+      typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as unknown[]),
+    ),
     platformAdmin: {
       findUnique: jest.fn(({ where }: { where: { id?: string; email?: string } }) =>
         Promise.resolve(Object.values(admins).find((a) => a.id === where.id || a.email === where.email) ?? null),
@@ -68,6 +74,7 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
     },
     company: {
       count: jest.fn().mockResolvedValue(1),
+      create: jest.fn().mockResolvedValue({ id: 'new-company', name: 'Café Neuf' }),
       findMany: jest.fn().mockResolvedValue([
         {
           id: COMPANY_ID,
@@ -107,6 +114,7 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
       groupBy: jest.fn().mockResolvedValue([{ status: 'active', _count: { _all: 1 } }]),
       findUnique: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue(subscription),
+      create: jest.fn().mockResolvedValue(subscription),
     },
     user: {
       // Compte relu par JwtStrategy à chaque requête d'entreprise.
@@ -118,6 +126,7 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
         sessionsRevokedAt: null,
       }),
       count: jest.fn().mockResolvedValue(3),
+      findFirst: jest.fn().mockResolvedValue(null),
       groupBy: jest.fn().mockResolvedValue([{ role: 'employee', status: 'active', _count: { _all: 2 } }]),
     },
     site: { count: jest.fn().mockResolvedValue(1) },
@@ -163,6 +172,18 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
   @Module({})
   class FakePrismaModule {}
 
+  // Création d'entreprise : invitation du premier admin, sans vrai module
+  // utilisateurs (qui tire tout le reste de l'app).
+  const usersService = { invite: jest.fn().mockResolvedValue({ id: 'new-admin' }) };
+  const accountService = {
+    sendInvitation: jest.fn().mockResolvedValue({ emailSent: false }),
+    getInvitationLink: jest.fn().mockResolvedValue({ link: 'https://api.test/auth/set-password?token=x', expiresAt: '2026-12-15T00:00:00.000Z' }),
+  };
+  @Module({})
+  class FakeAccountModule {}
+  @Module({})
+  class EmptyUsersModule {}
+
   const platformToken = (adminId: string) =>
     jwt.sign({ sub: adminId, typ: 'platform' }, { secret: PLATFORM_SECRET, audience: PLATFORM_AUDIENCE, expiresIn: '1h' });
   const companyToken = () =>
@@ -200,12 +221,24 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
           providers: [{ provide: PrismaService, useValue: prisma }],
           exports: [PrismaService],
         },
+        {
+          module: FakeAccountModule,
+          global: true,
+          providers: [
+            { provide: UsersService, useValue: usersService },
+            { provide: AccountService, useValue: accountService },
+          ],
+          exports: [UsersService, AccountService],
+        },
         PassportModule,
         PlatformModule,
       ],
       controllers: [CompanyRouteForTest],
       providers: [JwtStrategy],
-    }).compile();
+    })
+      .overrideModule(UsersModule)
+      .useModule(EmptyUsersModule)
+      .compile();
 
     app = moduleRef.createNestApplication();
     // Même validation que main.ts.
@@ -266,6 +299,42 @@ describe('Console plateforme — sécurité (PlatformAuthGuard)', () => {
           data: expect.objectContaining({ adminId: 'admin-admin', action: 'subscription.update', targetId: COMPANY_ID }),
         }),
       );
+    });
+
+    const createCompany = (token: string) =>
+      call('/platform/companies', token, {
+        method: 'POST',
+        body: JSON.stringify({ companyName: 'Café Neuf', adminFirstName: 'Léa', adminLastName: 'Dupont', adminEmail: 'Lea@CafeNeuf.be' }),
+      });
+
+    it('403 pour un readonly sur POST /platform/companies', async () => {
+      prisma.company.create.mockClear();
+      expect((await createCompany(platformToken('admin-readonly'))).status).toBe(403);
+      expect(prisma.company.create).not.toHaveBeenCalled();
+    });
+
+    it('un admin crée l’entreprise, invite son premier admin et trace la création', async () => {
+      prisma.platformAuditLog.create.mockClear();
+      const res = await createCompany(platformToken('admin-admin'));
+      expect(res.status).toBe(201);
+      const body = await res.json();
+      expect(usersService.invite).toHaveBeenCalledWith(
+        'new-company',
+        { email: 'lea@cafeneuf.be', firstName: 'Léa', lastName: 'Dupont', role: 'admin' },
+        'admin',
+      );
+      // Pas d'email (Resend absent) : lien à copier.
+      expect(body).toEqual(expect.objectContaining({ invitationEmailSent: false, invitationLink: expect.stringContaining('set-password') }));
+      expect(prisma.platformAuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ action: 'company.create', targetId: 'new-company' }) }),
+      );
+    });
+
+    it('409 si l’email du premier admin a déjà un compte, sans rien créer', async () => {
+      prisma.user.findFirst.mockResolvedValueOnce({ id: 'someone' });
+      prisma.company.create.mockClear();
+      expect((await createCompany(platformToken('admin-owner'))).status).toBe(409);
+      expect(prisma.company.create).not.toHaveBeenCalled();
     });
 
     it('un readonly peut lire', async () => {

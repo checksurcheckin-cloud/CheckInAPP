@@ -1484,7 +1484,19 @@ Cible : PME de 20-100 employés par site.
       l'ancien lien ne marche plus. Sans clé, le texte de l'email (lien
       compris) n'est écrit dans les logs qu'en local, jamais sur Railway ni
       avec `NODE_ENV=production`.
+    - Compte **actif** qui a oublié son mot de passe, sans emails : le
+      manager le repasse en « Invité » puis utilise « Nouveau lien à copier »
+      (le choix du mot de passe le réactive). Pas de bouton dédié, choix
+      explicite : ces liens remis à la main sont temporaires et seront
+      retirés une fois Resend configuré.
     - Pas de session ouverte par le lien : on se connecte ensuite normalement.
+
+50. **Badges physiques masqués au lancement** (`FEATURES.badges = false`,
+    web-manager `lib/features.ts`) : pas de colonne Badge dans Équipe, plus de
+    mention du badge dans les textes (Tablettes, avis hors connexion de
+    checkin-mobile). Le pointage `badge_scan` reste entièrement géré par le
+    backend (décision #2) : repasser l'interrupteur à `true` suffit à le
+    réafficher quand des badges seront distribués.
 
 ## Design
 

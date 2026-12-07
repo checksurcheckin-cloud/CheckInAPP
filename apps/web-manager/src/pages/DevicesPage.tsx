@@ -105,7 +105,7 @@ export function DevicesPage() {
       <div style={styles.header}>
         <div>
           <h1 style={styles.title}>Tablettes</h1>
-          <p style={styles.subtitle}>Les terminaux de pointage installés dans les magasins (badge, PIN, QR du téléphone).</p>
+          <p style={styles.subtitle}>Les terminaux de pointage installés dans les magasins (code PIN, QR du téléphone).</p>
         </div>
         <div style={styles.headerActions}>
           <SiteSelect sites={sites} value={siteFilter} onChange={setSiteFilter} allOptionLabel="Tous les magasins" />

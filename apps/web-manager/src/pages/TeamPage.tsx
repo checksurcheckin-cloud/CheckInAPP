@@ -4,6 +4,7 @@ import { UserPlus, RefreshCw, KeyRound, Eye, EyeOff, Upload, Mail, Link2 } from 
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Site, User, UserRole, UserStatus } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
+import { FEATURES } from '../lib/features';
 import { SiteSelect } from '../components/SiteSelect';
 import { ManagedSitesDialog, managedSitesLabel } from '../components/ManagedSitesDialog';
 import { queryKeys, useSiteScope, useUsers } from '../lib/queries';
@@ -386,7 +387,7 @@ export function TeamPage() {
               <th style={styles.th}>Site</th>
               <th style={styles.th}>Contrat</th>
               <th style={styles.th}>Statut</th>
-              <th style={styles.th}>Badge</th>
+              {FEATURES.badges ? <th style={styles.th}>Badge</th> : null}
               <th style={styles.th}>PIN</th>
               <th style={styles.th}>Pointage QR</th>
               <th style={styles.th}>Pointage GPS</th>
@@ -515,17 +516,19 @@ export function TeamPage() {
                     </div>
                   ) : null}
                 </td>
-                <td style={styles.td}>
-                  <button
-                    className="btn"
-                    style={styles.smallButton}
-                    disabled={busyUserId === u.id || !canManage(u)}
-                    onClick={() => regenerateBadge(u.id)}
-                  >
-                    <RefreshCw size={12} strokeWidth={2.25} />
-                    Régénérer
-                  </button>
-                </td>
+                {FEATURES.badges ? (
+                  <td style={styles.td}>
+                    <button
+                      className="btn"
+                      style={styles.smallButton}
+                      disabled={busyUserId === u.id || !canManage(u)}
+                      onClick={() => regenerateBadge(u.id)}
+                    >
+                      <RefreshCw size={12} strokeWidth={2.25} />
+                      Régénérer
+                    </button>
+                  </td>
+                ) : null}
                 <td style={styles.td}>
                   <div style={styles.pinRow}>
                     <span style={styles.pinValue}>

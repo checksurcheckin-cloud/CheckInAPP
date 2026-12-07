@@ -21,7 +21,7 @@ export function PinFallbackNotice({ onClose }: Props) {
       <View style={styles.textWrap}>
         <Text style={styles.title}>Connexion indisponible</Text>
         <Text style={styles.text}>
-          Identifiez-vous directement sur la tablette du site avec votre badge ou votre code PIN.
+          Identifiez-vous directement sur la tablette du site avec votre code PIN.
         </Text>
       </View>
       <Pressable onPress={onClose} hitSlop={13} accessibilityRole="button" accessibilityLabel="Fermer">

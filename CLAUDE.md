@@ -1819,6 +1819,20 @@ reste "à faire".
   check) est celle saisie dans l'interface Railway ; `railway.json` a été
   supprimé du repo pour ne pas laisser croire qu'elle est versionnée. `prisma` est une dépendance de production du backend
   pour que la CLI soit présente à l'exécution.
+- **web-manager en production** : service Railway séparé, construit par
+  `apps/web-manager/Dockerfile` (contexte = racine du monorepo, variable
+  `RAILWAY_DOCKERFILE_PATH`), fichiers statiques servis par Caddy
+  (`Caddyfile` : renvoi vers `index.html` pour les routes, `index.html` jamais
+  en cache, `/assets` en cache long). `VITE_API_URL` est lue au **build** :
+  changer d'API = redéployer. Le domaine du service doit figurer dans
+  `CORS_ORIGINS` du backend (décision #51). Le `tsconfig.json` racine (qui
+  hérite d'Expo) n'est volontairement pas copié dans l'image.
+- **checkin-pos compilé avec EAS** (projet
+  `@checksurcheckins-team/checkin-pos`, `apps/checkin-pos/eas.json`) : APK
+  Android installé directement sur les tablettes (profils `preview` et
+  `production`, tous deux en APK). iPad : en attente du compte Apple
+  Developer. Identifiant `com.horaires.checkinpos` gardé tant qu'il n'y a pas
+  de domaine — à trancher avant d'équiper les clients (il devient définitif).
 - **Cache côté client dans web-manager (TanStack Query)** : toutes les
   lectures passent par les hooks de `apps/web-manager/src/lib/queries.ts`
   (`useShifts`, `useUsers`, `useSiteScope`, `usePresence`…), jamais par un

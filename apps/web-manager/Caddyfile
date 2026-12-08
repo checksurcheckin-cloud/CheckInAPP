@@ -1,0 +1,28 @@
+{
+	admin off
+}
+
+:{$PORT} {
+	root * /srv
+	encode zstd gzip
+
+	# Application à page unique : toute URL inconnue renvoie index.html
+	# (React Router gère /planning, /team…).
+	try_files {path} /index.html
+	file_server
+
+	# Fichiers de build à empreinte : cache long. index.html jamais en cache,
+	# sinon un déploiement ne serait vu qu'après vidage du cache navigateur.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@html path / /index.html
+	header @html Cache-Control "no-cache"
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

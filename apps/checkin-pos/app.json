@@ -2,14 +2,10 @@
   "expo": {
     "name": "Check In POS",
     "slug": "checkin-pos",
+    "owner": "checksurcheckins-team",
     "version": "0.1.0",
     "orientation": "landscape",
     "icon": "./assets/brand/icon.png",
-    "splash": {
-      "image": "./assets/brand/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#FFFFFF"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.horaires.checkinpos",
@@ -30,7 +26,21 @@
     "plugins": [
       "expo-secure-store",
       "expo-status-bar",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d43b4782-67a5-40e0-9e37-63950a85abb5"
+      }
+    }
   }
 }

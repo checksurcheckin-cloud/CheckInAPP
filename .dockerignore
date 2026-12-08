@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.expo
+**/.turbo
+**/.env
+**/.env.*
+.git
+apps/backend/prisma/seed-history-demo.ts

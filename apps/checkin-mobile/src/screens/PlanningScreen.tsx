@@ -30,9 +30,10 @@ const MONTHS = [
 // Espace entre deux cartes de la liste — aussi laissé sous le bloc du mois
 // quand l'écran amène une carte en haut.
 const LIST_GAP = spacing.md;
-// Distance de scroll (px) sur laquelle la grille se réduit complètement —
-// au-delà, elle reste minimisée (extrapolate: 'clamp').
-const COLLAPSE_DISTANCE = 130;
+// Marge sous la dernière carte (dégage la barre d'onglets flottante).
+const LIST_BOTTOM_PADDING = spacing.xxxl;
+// Hauteur de grille supposée tant qu'elle n'est pas mesurée (fondu au scroll).
+const DEFAULT_GRID_HEIGHT = 260;
 
 function startOfMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
@@ -91,13 +92,13 @@ function capitalize(s: string) {
 // Lecture seule — la création/édition d'horaires est exclusive à web-manager
 // (voir CLAUDE.md, décision d'architecture). Cet écran ne fait qu'afficher.
 //
-// Vue mois en principal : le calendrier (barre de mois + grille) reste fixe
-// au-dessus d'une liste qui montre TOUS les shifts du mois affiché (pas
-// juste un jour), la carte d'aujourd'hui ressortant par sa couleur. La
-// grille de jours se réduit progressivement (hauteur + opacité, animées sur
-// le scroll de la liste) quand on glisse vers le haut pour regarder les
-// cartes suivantes — seule la barre de mois (nav + libellé) reste toujours
-// visible, jamais emportée par le scroll.
+// Vue mois en principal : la barre de mois (nav + libellé) reste fixe en
+// haut ; la grille des jours est l'EN-TÊTE de la liste qui montre tous les
+// shifts du mois affiché. Elle défile donc avec les cartes, nativement, et
+// s'estompe en sortant (opacité animée par le driver natif). Ne pas revenir
+// à une grille hors de la liste dont on anime la hauteur au scroll : la liste
+// remontait pendant le geste et faisait varier son propre décalage de scroll
+// (boucle de rétroaction, scroll saccadé — voir CLAUDE.md, décision #28).
 export function PlanningScreen() {
   const { user } = useAuth();
   const { colors: c } = useTheme();
@@ -114,7 +115,7 @@ export function PlanningScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const today = useMemo(() => new Date(), []);
   const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(today));
-  const [gridHeight, setGridHeight] = useState<number | null>(null);
+  const [gridHeight, setGridHeight] = useState(DEFAULT_GRID_HEIGHT);
   const scrollY = useRef(new Animated.Value(0)).current;
   // Instance FlatList sous-jacente (Animated.FlatList n'est plus générique
   // dans les types de React Native 0.88).
@@ -202,6 +203,9 @@ export function PlanningScreen() {
   // qu'une carte de fin de mois puisse quand même remonter en haut.
   const [listHeight, setListHeight] = useState(0);
   const [footerSpace, setFooterSpace] = useState(0);
+  // Hauteur mesurée de chaque ligne (clé → px), pour calculer l'espace du bas
+  // au plus juste.
+  const rowHeights = useRef(new Map<string, number>()).current;
   const handledFocusNonce = useRef<number | null>(null);
   const focusShiftId: string | undefined = route.params?.focusShiftId;
   const focusNonce: number | undefined = route.params?.focusNonce;
@@ -252,15 +256,19 @@ export function PlanningScreen() {
     if (index < 0) return;
     setPendingScroll(null);
     if (!pendingScroll.exact && rows[index - 1]?.kind === 'week') index -= 1;
-    // La liste grandit quand la grille du calendrier se replie au scroll :
-    // compter sa hauteur aussi.
-    setFooterSpace(listHeight + (gridHeight ?? 0));
+    // Juste assez d'espace sous la dernière carte pour que la ligne visée
+    // puisse arriver en haut — rien si les lignes suivantes y suffisent.
+    const measured = [...rowHeights.values()];
+    const average = measured.length ? measured.reduce((a, b) => a + b, 0) / measured.length : 120;
+    let below = 0;
+    for (let i = index; i < rows.length; i += 1) below += (rowHeights.get(rows[i].key) ?? average) + LIST_GAP;
+    setFooterSpace(Math.max(0, listHeight - below - LIST_BOTTOM_PADDING));
     // Laisse le temps à l'espace du bas d'être rendu avant de défiler.
     setTimeout(() => {
       if (index === 0) listRef.current?.scrollToOffset({ offset: 0, animated: true });
       else listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0, viewOffset: LIST_GAP });
     }, 50);
-  }, [rows, pendingScroll, listHeight, gridHeight]);
+  }, [rows, pendingScroll, listHeight]);
 
   // Cartes de hauteur variable : si la ligne visée n'est pas encore
   // mesurée, on s'en approche puis on réessaie.
@@ -276,32 +284,76 @@ export function PlanningScreen() {
     setPendingScroll(null);
     setFooterSpace(0);
     setMonthAnchor((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
-    // Remonte la liste et redéplie la grille — un nouveau mois se présente
-    // toujours en entier, pas à moitié réduit sur le scroll du précédent.
-    scrollY.setValue(0);
+    // Remonte la liste : un nouveau mois se présente toujours grille visible.
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
   };
 
   const monthLabel = `${capitalize(MONTHS[monthAnchor.getMonth()])} ${monthAnchor.getFullYear()}`;
 
-  const animatedGridStyle =
-    gridHeight === null
-      ? undefined
-      : {
-          height: scrollY.interpolate({
-            inputRange: [0, COLLAPSE_DISTANCE],
-            outputRange: [gridHeight, 0],
-            extrapolate: 'clamp' as const,
-          }),
-          opacity: scrollY.interpolate({
-            inputRange: [0, COLLAPSE_DISTANCE * 0.6],
-            outputRange: [1, 0],
-            extrapolate: 'clamp' as const,
-          }),
-        };
+  // Seulement des propriétés compatibles avec le driver natif (opacité) :
+  // aucune mise en page recalculée pendant le scroll.
+  const gridOpacity = scrollY.interpolate({
+    inputRange: [0, gridHeight * 0.7],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  // Filet sous la barre du mois, une fois que du contenu passe dessous.
+  const navDividerOpacity = scrollY.interpolate({
+    inputRange: [gridHeight * 0.5, gridHeight],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
 
-  const renderRow = ({ item }: { item: ListRow }) => {
-    if (item.kind === 'shift') return renderCard(item.shift);
+  const onScroll = useMemo(
+    () => Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true }),
+    [scrollY],
+  );
+
+  const gridHeader = (
+    <Animated.View
+      style={[styles.calendarCard, { opacity: gridOpacity }]}
+      onLayout={(e) => setGridHeight(e.nativeEvent.layout.height)}
+    >
+      <View style={styles.weekdayRow}>
+        {WEEKDAY_LABELS.map((label) => (
+          <Text key={label} style={styles.weekdayLabel}>
+            {label}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.daysGrid}>
+        {gridDays.map((d) => {
+          const inMonth = d.getMonth() === monthAnchor.getMonth();
+          const isToday = isSameDay(d, today);
+          const hasShift = shiftsByDay.has(d.toDateString());
+          return (
+            <View key={d.toISOString()} style={styles.dayCell}>
+              <View style={[styles.dayCircle, isToday ? styles.dayCircleToday : null]}>
+                <Text
+                  style={[
+                    styles.dayNumber,
+                    !inMonth ? styles.dayNumberMuted : null,
+                    isToday ? styles.dayNumberToday : null,
+                  ]}
+                >
+                  {d.getDate()}
+                </Text>
+              </View>
+              <View style={[styles.dayDot, hasShift ? styles.dayDotFilled : null]} />
+            </View>
+          );
+        })}
+      </View>
+    </Animated.View>
+  );
+
+  const renderRow = ({ item }: { item: ListRow }) => (
+    <View onLayout={(e) => rowHeights.set(item.key, e.nativeEvent.layout.height)}>
+      {item.kind === 'shift' ? renderCard(item.shift) : renderWeekHeader(item)}
+    </View>
+  );
+
+  const renderWeekHeader = (item: Extract<ListRow, { kind: 'week' }>) => {
     return (
       <View style={styles.weekHeader}>
         <View style={[styles.weekBadge, item.isCurrent ? styles.weekBadgeCurrent : null]}>
@@ -379,53 +431,16 @@ export function PlanningScreen() {
         </View>
       </View>
 
-      {/* Toujours visible, jamais emporté par le scroll de la liste — seule
-          la partie grille (ci-dessous) se réduit. */}
-      <View style={styles.calendarCard}>
-        <View style={styles.calendarNav}>
-          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(-1)} accessibilityRole="button" accessibilityLabel="Mois précédent">
-            <ChevronLeft size={20} strokeWidth={2} color={c.textSecondary} />
-          </Pressable>
-          <Text style={styles.calendarMonthLabel}>{monthLabel}</Text>
-          <Pressable style={styles.calendarArrow} onPress={() => goToMonth(1)} accessibilityRole="button" accessibilityLabel="Mois suivant">
-            <ChevronRight size={20} strokeWidth={2} color={c.textSecondary} />
-          </Pressable>
-        </View>
-
-        <Animated.View style={[{ overflow: 'hidden' }, animatedGridStyle]}>
-          <View onLayout={(e) => setGridHeight((prev) => prev ?? e.nativeEvent.layout.height)}>
-            <View style={styles.weekdayRow}>
-              {WEEKDAY_LABELS.map((label) => (
-                <Text key={label} style={styles.weekdayLabel}>
-                  {label}
-                </Text>
-              ))}
-            </View>
-            <View style={styles.daysGrid}>
-              {gridDays.map((d) => {
-                const inMonth = d.getMonth() === monthAnchor.getMonth();
-                const isToday = isSameDay(d, today);
-                const hasShift = shiftsByDay.has(d.toDateString());
-                return (
-                  <View key={d.toISOString()} style={styles.dayCell}>
-                    <View style={[styles.dayCircle, isToday ? styles.dayCircleToday : null]}>
-                      <Text
-                        style={[
-                          styles.dayNumber,
-                          !inMonth ? styles.dayNumberMuted : null,
-                          isToday ? styles.dayNumberToday : null,
-                        ]}
-                      >
-                        {d.getDate()}
-                      </Text>
-                    </View>
-                    <View style={[styles.dayDot, hasShift ? styles.dayDotFilled : null]} />
-                  </View>
-                );
-              })}
-            </View>
-          </View>
-        </Animated.View>
+      {/* Toujours visible : seule la grille (en-tête de la liste) défile. */}
+      <View style={styles.calendarNav}>
+        <Pressable style={styles.calendarArrow} onPress={() => goToMonth(-1)} accessibilityRole="button" accessibilityLabel="Mois précédent">
+          <ChevronLeft size={20} strokeWidth={2} color={c.textSecondary} />
+        </Pressable>
+        <Text style={styles.calendarMonthLabel}>{monthLabel}</Text>
+        <Pressable style={styles.calendarArrow} onPress={() => goToMonth(1)} accessibilityRole="button" accessibilityLabel="Mois suivant">
+          <ChevronRight size={20} strokeWidth={2} color={c.textSecondary} />
+        </Pressable>
+        <Animated.View pointerEvents="none" style={[styles.navDivider, { opacity: navDividerOpacity }]} />
       </View>
 
       <Animated.FlatList
@@ -441,8 +456,9 @@ export function PlanningScreen() {
         alwaysBounceVertical={false}
         overScrollMode="never"
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
+        onScroll={onScroll}
         scrollEventThrottle={16}
+        ListHeaderComponent={gridHeader}
         ListEmptyComponent={<Text style={styles.empty}>Aucun shift ce mois-ci.</Text>}
         renderItem={renderRow}
         onScrollToIndexFailed={onScrollToIndexFailed}
@@ -469,15 +485,29 @@ const makeStyles = ({ colors: c, typography, spacing, radius, fonts, sizes, badg
   },
   avatarText: { ...typography.small, fontFamily: fonts.bold,  color: c.primary },
 
+  calendarNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    paddingBottom: spacing.xs,
+  },
+  navDivider: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: c.border,
+  },
   calendarCard: {
     backgroundColor: c.surface,
     borderRadius: radius.md,
-    padding: spacing.lg,
-    marginTop: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.md,
   },
-  calendarNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   calendarArrow: { width: sizes.touchMin, height: sizes.touchMin, alignItems: 'center', justifyContent: 'center' },
-  calendarMonthLabel: { ...typography.small, fontFamily: fonts.bold,  color: c.text },
+  calendarMonthLabel: { ...typography.body, fontFamily: fonts.bold, color: c.text },
 
   weekdayRow: { flexDirection: 'row', marginTop: spacing.lg, marginBottom: spacing.xs},
   weekdayLabel: {
@@ -507,7 +537,7 @@ const makeStyles = ({ colors: c, typography, spacing, radius, fonts, sizes, badg
   dayDot: { width: 5, height: 5, borderRadius: radius.full, backgroundColor: 'transparent' },
   dayDotFilled: { backgroundColor: c.primary },
 
-  listContent: { paddingTop: spacing.xs, paddingBottom: spacing.xxxl, gap: LIST_GAP },
+  listContent: { paddingTop: spacing.sm, paddingBottom: LIST_BOTTOM_PADDING, gap: LIST_GAP },
   // En-tête de semaine : « S47 · 16 – 22 nov. ——— 3 shifts ».
   weekHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md},
   weekBadge: {

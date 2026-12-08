@@ -716,15 +716,17 @@ Cible : PME de 20-100 employés par site.
       fois), triés chronologiquement — la carte du jour courant ressort
       par sa couleur (fond `primaryTint` + bordure `primary`) plutôt qu'un
       simple libellé "Aujourd'hui" en texte.
-    - La grille (nav + jours) est un `View` fixe, HORS de la
-      `Animated.FlatList` qui affiche les cartes — seule la partie
-      "jours de la grille" (pas la barre de nav du mois) se réduit en
-      hauteur/opacité au scroll de la liste (`Animated.Value` piloté par
-      `onScroll`, `extrapolate: 'clamp'`), pour rester repliée plutôt que
-      de disparaître entièrement : le mois affiché et sa navigation restent
-      toujours accessibles. Changer de mois réinitialise le scroll et
-      redéplie la grille (sinon un nouveau mois s'ouvrirait à moitié
-      réduit).
+    - La barre du mois (chevrons + libellé) est fixe, HORS de la liste ; la
+      grille des jours est l'**en-tête de la `FlatList`** (`ListHeaderComponent`) :
+      elle défile avec les cartes et s'estompe en sortant (opacité animée par
+      le driver natif, `useNativeDriver: true`), un filet apparaît alors sous
+      la barre du mois. Changer de mois remonte la liste (grille visible).
+      **Ne pas revenir** à une grille hors de la liste dont on anime la
+      HAUTEUR au scroll (première version) : la liste grandissait et
+      remontait pendant le geste, ce qui modifiait son propre décalage de
+      scroll — boucle de rétroaction, scroll saccadé (signalé « glitchy »).
+      Pendant le scroll, n'animer que des propriétés compatibles avec le
+      driver natif (opacité, transform), jamais de mise en page.
     - Liste sans rebond élastique (`bounces={false}`,
       `alwaysBounceVertical={false}`, `overScrollMode="never"`) — voulu à
       l'usage ; le pull-to-refresh (`RefreshControl`) fonctionne quand même,

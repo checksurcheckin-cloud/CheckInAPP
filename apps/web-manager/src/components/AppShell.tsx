@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
   CalendarDays,
@@ -15,12 +15,15 @@ import {
   LayoutDashboard,
   CalendarOff,
   ClipboardCheck,
+  Compass,
 } from 'lucide-react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { useAuth } from '../services/AuthService';
 import { PayrollScrollIcon } from './PayrollScrollIcon';
 import { useSiteScope } from '../lib/queries';
 import { clockingSites } from '../lib/siteScope';
+import { buildTourSteps, hasSeenTour, markTourSeen } from '../lib/tour';
+import { GuidedTour } from './GuidedTour';
 
 const COLLAPSE_KEY = 'horaires_sidebar_collapsed';
 
@@ -62,6 +65,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // bloqué) ne doit jamais empêcher la page de s'afficher.
   const [collapsed, setCollapsed] = useState(readCollapsedPreference);
 
+  // Visite guidée : lancée d'elle-même à la première connexion (une fois par
+  // compte et par navigateur), une fois les magasins chargés pour savoir si
+  // l'onglet Présence existe ; relançable par le bouton du bas.
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => {
+    if (user && scope && !hasSeenTour(user.id)) setTourOpen(true);
+  }, [user, scope]);
+  const tourSteps = useMemo(
+    () => buildTourSteps({ firstName: user?.firstName ?? '', isAdmin: user?.role === 'admin', hasClocking }),
+    [user?.firstName, user?.role, hasClocking],
+  );
+  const closeTour = () => {
+    if (user) markTourSeen(user.id);
+    setTourOpen(false);
+  };
+
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
       const next = !prev;
@@ -92,6 +111,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NavLink
               key={item.to}
               to={item.to}
+              data-tour={item.to}
               className="nav-link"
               title={collapsed ? item.label : undefined}
               style={({ isActive }) => ({
@@ -125,6 +145,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <button
+            className="btn nav-link sidebar-tour"
+            style={{ ...styles.tourButton, ...(collapsed ? styles.navLinkCollapsed : {}) }}
+            onClick={() => setTourOpen(true)}
+            title={collapsed ? 'Visite guidée' : undefined}
+          >
+            <Compass size={collapsed ? 24 : 16} strokeWidth={2} />
+            {collapsed ? null : 'Visite guidée'}
+          </button>
+          <button
             className="btn btn-gradient"
             style={{ ...styles.logoutButton, ...(collapsed ? styles.logoutButtonCollapsed : {}) }}
             onClick={logout}
@@ -138,6 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="page-padding" style={styles.main}>
         {children}
       </main>
+      {tourOpen ? <GuidedTour steps={tourSteps} onClose={closeTour} /> : null}
     </div>
   );
 }
@@ -204,6 +234,22 @@ const styles: Record<string, React.CSSProperties> = {
   },
   footer: { borderTop: `1px solid ${colors.border}`, paddingTop: spacing.md },
   userName: { fontSize: typography.sizes.sm, color: colors.textPrimary, marginBottom: spacing.sm, whiteSpace: 'nowrap' },
+  tourButton: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: spacing.sm,
+    width: '100%',
+    padding: `${spacing.sm}px ${spacing.md}px`,
+    marginBottom: spacing.sm,
+    borderRadius: radius.md,
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: colors.textSecondary,
+    fontSize: typography.sizes.sm,
+    fontWeight: 500,
+    whiteSpace: 'nowrap',
+    cursor: 'pointer',
+  },
   logoutButton: {
     display: 'flex',
     alignItems: 'center',

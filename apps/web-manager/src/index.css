@@ -267,6 +267,15 @@ textarea:focus-visible {
   .app-sidebar-footer-name {
     display: none;
   }
+  .app-sidebar-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sidebar-tour {
+    width: auto !important;
+    margin-bottom: 0 !important;
+  }
 }
 
 @media (max-width: 600px) {

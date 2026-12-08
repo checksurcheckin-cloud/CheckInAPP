@@ -1730,6 +1730,20 @@ Cible : PME de 20-100 employés par site.
     magasin y ramène. Si la liste des sites ne se charge pas, l'app s'ouvre
     normalement (personne n'est enfermé par une panne).
 
+58. **Visite guidée de web-manager à la première connexion.** Visite
+    « projecteur » (`components/GuidedTour.tsx`, étapes dans `lib/tour.ts`) :
+    l'écran s'assombrit, chaque onglet de la barre latérale s'éclaire
+    (`data-tour` = chemin de l'onglet, posé par `AppShell`) avec une bulle
+    qui l'explique — bienvenue, Accueil, Équipe (« commencez ici »),
+    Planning, Shift market, Absences, Présence, Tablettes, Prestations, et
+    pour l'admin Besoins, Sites, Codes de paie, Réglages. Les étapes suivent
+    le rôle et les onglets réellement affichés (Présence absente sans
+    magasin qui pointe, décision #47). Lancée d'elle-même une fois par compte
+    et par navigateur (`localStorage` `horaires_tour_seen:<userId>`, après le
+    premier magasin, décision #57), relançable par « Visite guidée » en bas de
+    la barre latérale. Purement client, rien côté backend. Une nouvelle page
+    dans la barre latérale = penser à son étape.
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

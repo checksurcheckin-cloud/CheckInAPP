@@ -5,7 +5,7 @@ import { useFocusEffect, useRoute } from '@react-navigation/native';
 import type { Shift, Site } from '@horaires/shared-types';
 import { useAuth } from '../services/AuthService';
 import { queryKeys, useManualRefresh, useMyShifts, useRefreshOnFocus, useSites } from '../lib/queries';
-import { spacing, useTheme, useThemedStyles, type Theme } from '../theme';
+import { sizes, spacing, useTheme, useThemedStyles, type Theme } from '../theme';
 
 const NO_SHIFTS: Shift[] = [];
 const NO_SITES: Site[] = [];
@@ -30,8 +30,8 @@ const MONTHS = [
 // Espace entre deux cartes de la liste — aussi laissé sous le bloc du mois
 // quand l'écran amène une carte en haut.
 const LIST_GAP = spacing.md;
-// Marge sous la dernière carte (dégage la barre d'onglets flottante).
-const LIST_BOTTOM_PADDING = spacing.xxxl;
+// Marge sous la dernière carte : dégage la barre d'onglets flottante.
+const LIST_BOTTOM_PADDING = sizes.tabBarClearance;
 // Hauteur de grille supposée tant qu'elle n'est pas mesurée (fondu au scroll).
 const DEFAULT_GRID_HEIGHT = 260;
 

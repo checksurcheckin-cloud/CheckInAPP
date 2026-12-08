@@ -218,6 +218,25 @@ textarea:focus-visible {
   background: transparent;
 }
 
+/* ---- Bouton Replier / Déplier de la barre latérale : n'apparaît qu'au
+   survol de la barre, et disparaît quand on survole un onglet ou un autre
+   bouton (il ne gêne pas la navigation). Seulement avec une souris : sur un
+   écran tactile, sans survol possible, il reste toujours visible. Le clavier
+   le fait apparaître aussi (focus). ---- */
+@media (hover: hover) {
+  .sidebar-collapse {
+    opacity: 0;
+    transition: opacity 150ms var(--ease);
+  }
+  .app-sidebar:hover .sidebar-collapse,
+  .sidebar-collapse:focus-visible {
+    opacity: 1;
+  }
+  .app-sidebar:has(.nav-link:hover, .btn:not(.sidebar-collapse):hover) .sidebar-collapse {
+    opacity: 0;
+  }
+}
+
 /* ---- Responsive : la barre latérale passe en barre du haut sous 880px
    (tablette portrait / petite fenêtre). Le planning gère son propre
    débordement horizontal en permanence (voir .planning-grid-wrapper dans

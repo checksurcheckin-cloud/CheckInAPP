@@ -106,15 +106,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <button
-          className="btn"
+          className="btn btn-gradient sidebar-collapse"
           style={styles.collapseButton}
           onClick={toggleCollapsed}
           title={collapsed ? 'Déplier le menu' : 'Replier le menu'}
         >
           {collapsed ? (
-            <ChevronRight size={24} strokeWidth={2} />
+            <ChevronRight size={16} strokeWidth={2} />
           ) : (
-            <ChevronLeft size={16} strokeWidth={2} />
+            <ChevronLeft size={14} strokeWidth={2} />
           )}
           {collapsed ? null : 'Replier'}
         </button>
@@ -125,7 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           )}
           <button
-            className="btn"
+            className="btn btn-gradient"
             style={{ ...styles.logoutButton, ...(collapsed ? styles.logoutButtonCollapsed : {}) }}
             onClick={logout}
             title={collapsed ? 'Déconnexion' : undefined}
@@ -183,16 +183,22 @@ const styles: Record<string, React.CSSProperties> = {
   // Actif = état actif de la charte : fond `primaryTint`, texte `primary`.
   navLinkActive: { backgroundColor: colors.primaryTint, color: colors.primary, fontWeight: 600 },
   navLinkCollapsed: { justifyContent: 'center', paddingLeft: spacing.xs, paddingRight: spacing.xs },
+  // Petit, et visible seulement au survol de la barre (index.css,
+  // .sidebar-collapse) : il ne prend pas la place des onglets.
   collapseButton: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'center',
     gap: spacing.xs,
-    padding: spacing.sm,
+    padding: `${spacing.xs}px ${spacing.sm}px`,
     borderRadius: radius.md,
-    border: `1px solid ${colors.border}`,
-    backgroundColor: colors.surface,
-    color: colors.textSecondary,
+    // Vert de la charte (`primary`, texte blanc) ; survol par .btn-gradient.
+    border: `1px solid ${colors.primary}`,
+    backgroundColor: colors.primary,
+    color: colors.onPrimary,
+    fontWeight: 600,
+    fontSize: typography.sizes.xs,
     whiteSpace: 'nowrap',
     marginBottom: spacing.md,
   },
@@ -206,9 +212,11 @@ const styles: Record<string, React.CSSProperties> = {
     width: '100%',
     padding: spacing.sm,
     borderRadius: radius.md,
-    border: `1px solid ${colors.border}`,
-    backgroundColor: colors.surface,
-    color: colors.textSecondary,
+    // Vert de la charte (`primary`, texte blanc) ; survol par .btn-gradient.
+    border: `1px solid ${colors.primary}`,
+    backgroundColor: colors.primary,
+    color: colors.onPrimary,
+    fontWeight: 600,
     whiteSpace: 'nowrap',
   },
   logoutButtonCollapsed: { padding: spacing.sm, width: 'auto' },

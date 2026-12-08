@@ -691,3 +691,19 @@ a.btn {
     flex: 1;
   }
 }
+.list li.admin-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.admin-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.admin-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

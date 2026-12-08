@@ -53,6 +53,17 @@ export class PlatformController {
     return this.companies.createCompany(admin, dto);
   }
 
+  // Nouveau lien d'invitation pour un admin encore « invité ».
+  @Post('companies/:id/admins/:userId/invitation-link')
+  @PlatformRoles('owner', 'admin')
+  regenerateAdminInvitation(
+    @CurrentPlatformAdmin() admin: AuthenticatedPlatformAdmin,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    return this.companies.regenerateAdminInvitation(admin, id, userId);
+  }
+
   @Get('companies/:id')
   getCompany(@Param('id', ParseUUIDPipe) id: string) {
     return this.platform.getCompany(id);

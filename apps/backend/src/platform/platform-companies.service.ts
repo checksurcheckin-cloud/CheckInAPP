@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { AccountService } from '../account/account.service';
@@ -86,5 +86,37 @@ export class PlatformCompaniesService {
       invitationLink: manual?.link ?? null,
       invitationExpiresAt: manual?.expiresAt ?? null,
     };
+  }
+
+  // Nouveau lien d'invitation pour un admin de l'entreprise qui n'a pas
+  // encore choisi son mot de passe (lien de la création perdu ou expiré).
+  // Aucun email envoyé ; l'ancien lien ne marche plus. Jamais pour un compte
+  // actif : l'équipe ne doit pas pouvoir prendre la main sur un compte client
+  // (pas d'impersonation, décision #41) — un admin actif passe par « Mot de
+  // passe oublié ».
+  async regenerateAdminInvitation(admin: AuthenticatedPlatformAdmin, companyId: string, userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, companyId, role: 'admin' },
+      select: { id: true, email: true, status: true },
+    });
+    if (!user) throw new NotFoundException('Admin introuvable dans cette entreprise');
+    if (user.status !== 'invited') {
+      throw new ConflictException(
+        'Ce compte a déjà choisi son mot de passe : il passe par « Mot de passe oublié » sur la page de connexion',
+      );
+    }
+
+    const { link, expiresAt } = await this.account.getInvitationLink(companyId, user.id);
+    // Le lien lui-même n'est jamais journalisé.
+    await this.prisma.platformAuditLog.create({
+      data: {
+        adminId: admin.id,
+        action: 'company.admin_invitation_link',
+        targetType: 'company',
+        targetId: companyId,
+        payload: { adminUserId: user.id, adminEmail: user.email },
+      },
+    });
+    return { email: user.email, link, expiresAt };
   }
 }

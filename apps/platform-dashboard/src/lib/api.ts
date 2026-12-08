@@ -1,4 +1,5 @@
 import type {
+  AdminInvitationLink,
   AuditEntry,
   CompanyDetail,
   CompanyRow,
@@ -79,6 +80,8 @@ export const api = {
   createCompany: (input: NewCompany) => request<CreatedCompany>('POST', '/platform/companies', input),
   updateSubscription: (id: string, update: SubscriptionUpdate) =>
     request<Subscription>('PATCH', `/platform/companies/${id}/subscription`, update),
+  regenerateAdminInvitation: (companyId: string, userId: string) =>
+    request<AdminInvitationLink>('POST', `/platform/companies/${companyId}/admins/${userId}/invitation-link`),
   devices: () => request<DeviceRow[]>('GET', '/platform/devices'),
   health: () => request<Health>('GET', '/platform/health'),
   audit: () => request<AuditEntry[]>('GET', '/platform/audit'),

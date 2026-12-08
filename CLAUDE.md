@@ -1134,6 +1134,14 @@ Cible : PME de 20-100 employés par site.
       (Resend absent), la console affiche à la place un lien à transmettre
       soi-même. Email déjà pris = 409 avant toute création. Tracé
       (`company.create`).
+    - **Nouveau lien pour un admin encore « invité »** (fiche entreprise,
+      bouton « Nouveau lien », owner / admin) :
+      `POST /platform/companies/:id/admins/:userId/invitation-link` — lien de
+      la création perdu ou expiré. Aucun email envoyé, l'ancien lien ne marche
+      plus, tracé (`company.admin_invitation_link`, sans le lien). **Refusé
+      (409) pour un admin actif** : un lien de réinitialisation donnerait à
+      l'équipe la main sur un compte client (pas d'impersonation) — il passe
+      par « Mot de passe oublié ».
     - `SiteDevice.lastSeenAt` : mis à jour par `DeviceJwtStrategy` (au plus une
       fois par minute) ; « en ligne » = activité dans les 10 dernières minutes.
     - La migration s'applique comme les autres au démarrage du backend sur

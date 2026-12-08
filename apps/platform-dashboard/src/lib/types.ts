@@ -112,6 +112,12 @@ export interface NewCompany {
   notes?: string | null;
 }
 
+export interface AdminInvitationLink {
+  email: string;
+  link: string;
+  expiresAt: string;
+}
+
 export interface CreatedCompany {
   company: { id: string; name: string };
   adminEmail: string;

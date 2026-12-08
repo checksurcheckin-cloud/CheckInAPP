@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Link2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
@@ -14,7 +14,7 @@ import {
   timeAgo,
   toDateInput,
 } from '../lib/format';
-import type { CompanyDetail, Subscription, SubscriptionPlan, SubscriptionStatus, SubscriptionUpdate } from '../lib/types';
+import type { AdminInvitationLink, CompanyDetail, Subscription, SubscriptionPlan, SubscriptionStatus, SubscriptionUpdate } from '../lib/types';
 import { OnlineBadge, PageHeader, QueryState, StatCard, StatusBadge } from '../components/ui';
 
 export function CompanyDetailPage() {
@@ -72,17 +72,7 @@ function CompanyView({ company }: { company: CompanyDetail }) {
           ) : (
             <ul className="list">
               {company.admins.map((a) => (
-                <li key={a.id}>
-                  <div className="cell-stack">
-                    <span className="strong">
-                      {a.firstName} {a.lastName}
-                    </span>
-                    <a href={`mailto:${a.email}`} className="small">
-                      {a.email}
-                    </a>
-                  </div>
-                  {a.status !== 'active' ? <span className="muted small">{a.status}</span> : null}
-                </li>
+                <AdminRow key={a.id} companyId={company.id} admin={a} />
               ))}
             </ul>
           )}
@@ -176,6 +166,79 @@ function toForm(subscription: Subscription | null): FormState {
     currentPeriodEnd: toDateInput(subscription?.currentPeriodEnd),
     notes: subscription?.notes ?? '',
   };
+}
+
+// Un admin encore « invité » (n'a jamais choisi son mot de passe) : bouton
+// pour générer un nouveau lien d'invitation, à transmettre soi-même.
+function AdminRow({ companyId, admin: a }: { companyId: string; admin: CompanyDetail['admins'][number] }) {
+  const { admin } = useAuth();
+  const canEdit = admin?.role === 'owner' || admin?.role === 'admin';
+  const queryClient = useQueryClient();
+  const [result, setResult] = useState<AdminInvitationLink | null>(null);
+  const [copied, setCopied] = useState(false);
+  const mutation = useMutation({
+    mutationFn: () => api.regenerateAdminInvitation(companyId, a.id),
+    onSuccess: (data) => {
+      setResult(data);
+      setCopied(false);
+      void queryClient.invalidateQueries({ queryKey: ['company', companyId] });
+      void queryClient.invalidateQueries({ queryKey: ['audit'] });
+    },
+  });
+
+  const copy = async () => {
+    if (!result) return;
+    try {
+      await navigator.clipboard.writeText(result.link);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const invited = a.status === 'invited';
+
+  return (
+    <li className="admin-row">
+      <div className="admin-row-main">
+        <div className="cell-stack">
+          <span className="strong">
+            {a.firstName} {a.lastName}
+          </span>
+          <a href={`mailto:${a.email}`} className="small">
+            {a.email}
+          </a>
+        </div>
+        <div className="admin-row-actions">
+          {a.status !== 'active' ? (
+            <span className="muted small">{invited ? 'Invitation en attente' : a.status}</span>
+          ) : null}
+          {invited && canEdit ? (
+            <button type="button" className="btn btn-secondary" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+              <Link2 size={15} />
+              {mutation.isPending ? 'Génération…' : result ? 'Régénérer' : 'Nouveau lien'}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {mutation.error ? <span className="error small">{mutation.error.message}</span> : null}
+      {result ? (
+        <>
+          <div className="link-box">
+            <span className="mono">{result.link}</span>
+            <button type="button" className="btn btn-secondary" onClick={copy}>
+              {copied ? <Check size={15} /> : <Copy size={15} />}
+              {copied ? 'Copié' : 'Copier'}
+            </button>
+          </div>
+          <p className="muted small">
+            Valable jusqu’au {formatDateTime(result.expiresAt)}, une seule fois. L’ancien lien ne marche plus. Ne le
+            partagez qu’avec {a.email} : il donne accès au compte admin.
+          </p>
+        </>
+      ) : null}
+    </li>
+  );
 }
 
 function SubscriptionCard({ companyId, subscription }: { companyId: string; subscription: Subscription | null }) {

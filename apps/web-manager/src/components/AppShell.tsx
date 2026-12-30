@@ -1,3 +1,4 @@
+import checkinLogo from '../assets/checkin-logo.svg';
 import React, { useEffect, useMemo, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
@@ -103,7 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {collapsed ? (
             <img src="/checkin-mark.svg" alt="CheckIn" style={styles.brandMark} />
           ) : (
-            <img src="/checkin-logo.svg" alt="CheckIn" style={styles.brandLogo} />
+            <img src={checkinLogo} alt="CheckIn" style={styles.brandLogo} />
           )}
         </div>
         <nav className="app-sidebar-nav" style={styles.nav}>

@@ -1,3 +1,4 @@
+import checkinLogo from '../assets/checkin-logo.svg';
 import React, { useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { apiClient, useAuth } from '../services/AuthService';
@@ -69,7 +70,7 @@ export function LoginPage() {
       <div className="login-page" style={styles.container}>
         <LoginBackdrop />
         <form style={styles.card} onSubmit={handleForgot}>
-          <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
+          <img src={checkinLogo} alt="CheckIn" style={styles.logo} />
           <h1 style={styles.title}>Mot de passe oublié</h1>
           {mode === 'sent' ? (
             <p style={styles.subtitleBlock}>
@@ -109,7 +110,7 @@ export function LoginPage() {
     <div className="login-page" style={styles.container}>
       <LoginBackdrop />
       <form style={styles.card} onSubmit={handleSubmit}>
-        <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
+        <img src={checkinLogo} alt="CheckIn" style={styles.logo} />
         <h1 style={styles.title}>Espace manager</h1>
         <p style={styles.subtitle}>Connectez-vous pour gérer le planning</p>
         <label style={styles.field}>

@@ -1,3 +1,4 @@
+import checkinLogo from '../assets/checkin-logo.svg';
 import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
@@ -19,7 +20,7 @@ export function FirstSiteSetupPage() {
   return (
     <div style={styles.container}>
       <div style={styles.card}>
-        <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
+        <img src={checkinLogo} alt="CheckIn" style={styles.logo} />
         {isAdmin ? (
           <>
             <h1 style={styles.title}>Créez votre premier magasin</h1>

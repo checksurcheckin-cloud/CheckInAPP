@@ -11,12 +11,13 @@
 	try_files {path} /index.html
 	file_server
 
-	# Fichiers de build à empreinte : cache long. index.html jamais en cache,
-	# sinon un déploiement ne serait vu qu'après vidage du cache navigateur.
+	# Fichiers de build à empreinte : cache long. Tout le reste (index.html,
+	# routes de l'app, favicon) est revérifié à chaque fois : sans consigne, le
+	# navigateur garde l'ancienne version plusieurs jours après un déploiement.
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@html path / /index.html
-	header @html Cache-Control "no-cache"
+	@revalidate not path /assets/*
+	header @revalidate Cache-Control "no-cache"
 
 	header {
 		X-Content-Type-Options nosniff

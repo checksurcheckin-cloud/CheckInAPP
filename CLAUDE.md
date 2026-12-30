@@ -1763,6 +1763,8 @@ La charte vaut pour tout le monorepo, chaque app avec sa source de valeurs :
 - **platform-dashboard** : variables de `src/index.css` (barre latérale aux
   couleurs du mode sombre de la charte).
 Logos : `apps/checkin-mobile/assets/brand/`, copiés dans `public/` des apps web
+(logo complet de web-manager : `src/assets/`, importé pour avoir une empreinte
+dans son nom — sinon l'ancien reste dans le cache des navigateurs)
 et `assets/brand/` de checkin-pos — jamais le nom réécrit en texte à côté du
 symbole.
 

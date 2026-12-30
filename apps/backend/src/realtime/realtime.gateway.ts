@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
@@ -10,6 +10,9 @@ import type { Server, Socket } from 'socket.io';
 import { corsOrigin } from '../security/cors';
 import { PrismaService } from '../prisma/prisma.service';
 import { loadActiveSession, UserJwtPayload } from '../auth/session';
+
+// Au plus un signal identique par destinataire dans cette fenêtre.
+export const SIGNAL_WINDOW_MS = 2_000;
 
 // Un seul canal websocket pour toute l'app (web-manager + checkin-mobile) —
 // chaque client rejoint uniquement la "room" de sa propre entreprise à la
@@ -27,8 +30,10 @@ import { loadActiveSession, UserJwtPayload } from '../auth/session';
 // PresentEmployee aplati, etc.).
 // Mêmes origines que l'API HTTP (security/cors.ts).
 @WebSocketGateway({ cors: { origin: corsOrigin } })
-export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleDestroy {
   private readonly logger = new Logger(RealtimeGateway.name);
+
+  private readonly windows = new Map<string, { timer: NodeJS.Timeout; pending: boolean }>();
 
   @WebSocketServer()
   private server!: Server;
@@ -85,21 +90,48 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     // rooms à la déconnexion.
   }
 
-  emitToCompany(companyId: string, event: string, payload: unknown = {}) {
+  emitToCompany(companyId: string, event: string) {
+    this.emitGrouped(`company:${companyId}`, event);
+  }
+
+  emitToUser(userId: string, event: string) {
+    this.emitGrouped(`user:${userId}`, event);
+  }
+
+  onModuleDestroy() {
+    for (const { timer } of this.windows.values()) clearTimeout(timer);
+    this.windows.clear();
+  }
+
+  // Le premier signal part tout de suite ; les mêmes signaux qui suivent dans
+  // la fenêtre sont regroupés en un seul, envoyé à la fin. Chaque signal fait
+  // recharger plusieurs listes à chaque app ouverte de l'entreprise : sans
+  // ça, « Publier 40 brouillons » les faisait recharger 40 fois. Le dernier
+  // changement est toujours suivi d'un signal — aucun écran ne reste périmé.
+  private emitGrouped(room: string, event: string) {
+    const key = `${room}|${event}`;
+    const open = this.windows.get(key);
+    if (open) {
+      open.pending = true;
+      return;
+    }
+    this.send(room, event);
+    const timer = setTimeout(() => {
+      const pending = this.windows.get(key)?.pending;
+      this.windows.delete(key);
+      if (pending) this.emitGrouped(room, event);
+    }, SIGNAL_WINDOW_MS);
+    timer.unref();
+    this.windows.set(key, { timer, pending: false });
+  }
+
+  private send(room: string, event: string) {
     try {
-      this.server?.to(`company:${companyId}`).emit(event, payload);
+      this.server?.to(room).emit(event, {});
     } catch (err) {
       // Ne jamais faire échouer la mutation HTTP qui a déclenché cet envoi à
       // cause d'un souci purement websocket (client déconnecté, etc.).
-      this.logger.warn(`Échec d'émission "${event}" pour company:${companyId}: ${err}`);
-    }
-  }
-
-  emitToUser(userId: string, event: string, payload: unknown = {}) {
-    try {
-      this.server?.to(`user:${userId}`).emit(event, payload);
-    } catch (err) {
-      this.logger.warn(`Échec d'émission "${event}" pour user:${userId}: ${err}`);
+      this.logger.warn(`Échec d'émission "${event}" pour ${room}: ${err}`);
     }
   }
 }

@@ -1,7 +1,7 @@
 import { ExecutionContext, HttpException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { FixedWindowLimiter } from './rate-limiter';
-import { RATE_LIMITS, RateLimitGuard, resetRateLimits } from './rate-limit.guard';
+import { ACCOUNT_LIMIT, RATE_LIMITS, RateLimitGuard, ensureAccountWithinLimit, resetRateLimits } from './rate-limit.guard';
 import { isAllowedOrigin } from './cors';
 import { LoginAttempts } from './login-attempts';
 import { assertJwtSecrets, jwtSecretProblems } from './jwt-secrets';
@@ -37,6 +37,27 @@ describe('RateLimitGuard', () => {
     expect(() => guard.canActivate(context('1.1.1.1', handler, setHeader))).toThrow(HttpException);
     expect(setHeader).toHaveBeenCalledWith('Retry-After', expect.any(String));
     expect(guard.canActivate(context('2.2.2.2', handler))).toBe(true);
+  });
+
+  it('counts the AI analysis per company, not per IP', () => {
+    const guard = new RateLimitGuard({ get: () => RATE_LIMITS.payCodesAi } as unknown as Reflector);
+    const from = (companyId: string, ip: string) =>
+      ({
+        getHandler: () => () => {},
+        switchToHttp: () => ({
+          getRequest: () => ({ ip, user: { companyId } }),
+          getResponse: () => ({ setHeader: jest.fn() }),
+        }),
+      }) as unknown as ExecutionContext;
+    for (let i = 0; i < RATE_LIMITS.payCodesAi.limit; i++) guard.canActivate(from('company-a', `1.1.1.${i}`));
+    expect(() => guard.canActivate(from('company-a', '9.9.9.9'))).toThrow(HttpException);
+    expect(guard.canActivate(from('company-b', '9.9.9.9'))).toBe(true);
+  });
+
+  it('limits a signed-in account without affecting the others', () => {
+    for (let i = 0; i < ACCOUNT_LIMIT.limit; i++) ensureAccountWithinLimit('user-1');
+    expect(() => ensureAccountWithinLimit('user-1')).toThrow(HttpException);
+    expect(() => ensureAccountWithinLimit('user-2')).not.toThrow();
   });
 
   it('lets routes without a limit through', () => {

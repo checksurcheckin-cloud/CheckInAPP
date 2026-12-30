@@ -208,6 +208,7 @@ model Site {
   payPeriods        PayPeriod[]
   payrollExports    PayrollExport[]
 
+  @@index([companyId])
   @@map("sites")
 }
 
@@ -292,6 +293,7 @@ model User {
   absencesDecided       Absence[]             @relation("AbsencesDecided")
   workEntries           WorkEntry[]
 
+  @@index([companyId])
   @@map("users")
 }
 
@@ -315,6 +317,7 @@ model SiteDevice {
 
   timeEntries TimeEntry[]
 
+  @@index([siteId])
   @@map("site_devices")
 }
 
@@ -355,6 +358,8 @@ model TimeEntry {
   capturedOffline Boolean              @default(false) @map("captured_offline")
 
   @@unique([deviceId, clientEntryId])
+  @@index([userId, timestamp])
+  @@index([siteId, timestamp])
   @@map("time_entries")
 }
 
@@ -375,6 +380,7 @@ model Shift {
   assignments  ShiftAssignment[]
   applications ShiftApplication[]
 
+  @@index([siteId, startsAt])
   @@map("shifts")
 }
 
@@ -393,6 +399,8 @@ model ShiftAssignment {
 
   offers ShiftOffer[]
 
+  @@index([shiftId])
+  @@index([userId])
   @@map("shift_assignments")
 }
 
@@ -413,6 +421,7 @@ model ShiftOffer {
 
   candidates ShiftOfferCandidate[]
 
+  @@index([shiftAssignmentId])
   @@map("shift_offers")
 }
 
@@ -461,6 +470,7 @@ model Availability {
   endTime      String    @map("end_time")
   isAvailable  Boolean   @default(true) @map("is_available")
 
+  @@index([userId])
   @@map("availabilities")
 }
 

@@ -18,6 +18,7 @@ import { TenantScopeGuard } from '../auth/tenant-scope.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CurrentUser, AuthenticatedUser } from '../auth/current-user.decorator';
+import { RATE_LIMITS, RateLimit, RateLimitGuard } from '../security/rate-limit.guard';
 import { PayCodesService } from './pay-codes.service';
 import { SavePayCodesDto } from './dto/save-pay-codes.dto';
 import { UploadedDocument } from './pay-code-suggester';
@@ -46,6 +47,8 @@ export class PayCodesController {
   // Document du secrétariat social -> propositions de l'IA, rien n'est
   // enregistré.
   @Post('suggest')
+  @UseGuards(RateLimitGuard)
+  @RateLimit(RATE_LIMITS.payCodesAi)
   @HttpCode(HttpStatus.OK)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD } }))
   suggest(@CurrentUser() user: AuthenticatedUser, @UploadedFile() file: UploadedDocument | undefined) {

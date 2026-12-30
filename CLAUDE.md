@@ -516,6 +516,11 @@ Cible : PME de 20-100 employés par site.
       déjà ces données sous une forme différente (shift imbriqué dans une
       grille, présence aplatie, etc.) — fusionner aurait dupliqué cette
       logique de mise en forme à chaque écran.
+    - **Signaux regroupés** (`emitGrouped`) : le premier part tout de suite,
+      les mêmes signaux au même destinataire dans les 2 s suivantes n'en font
+      qu'un, envoyé à la fin. Sans ça, « Publier 40 brouillons » faisait
+      recharger 40 fois les listes de chaque app ouverte. Conséquence : un
+      signal ne porte jamais de contenu (`{}` toujours).
     - Émis par `ShiftsService` (`offerAssignment`, `acceptOffer`,
       `approveOffer`, `rejectOffer`), `TimeEntriesService` (les 4 chemins de
       pointage + update), `AvailabilitiesService` (create, update, remove) —
@@ -1541,6 +1546,13 @@ Cible : PME de 20-100 employés par site.
     - `trust proxy` (`main.ts`) : 1 proxy sur Railway (`TRUST_PROXY_HOPS`),
       sinon toutes les requêtes auraient l'IP du proxy et une seule limite
       bloquerait tout le monde.
+    - **Par compte connecté** (`ensureAccountWithinLimit`, appelé par
+      `JwtStrategy` avant toute lecture en base) : 600 requêtes / minute,
+      toutes routes confondues, 429 au-delà — invisible en usage normal,
+      arrête une app qui boucle. **Pas de limite pour les tablettes** : un
+      pointage ne doit jamais être refusé pour ça. L'analyse IA des codes de
+      paie (décision #43, appel payant) : 20 / h **par entreprise**
+      (`per: 'company'`).
     - **CORS** (`security/cors.ts`, HTTP et websocket) : seuls `CORS_ORIGINS`
       et localhost (tant que `CORS_ALLOW_LOCALHOST` n'est pas `false` —
       web-manager et la console tournent encore en local contre l'API

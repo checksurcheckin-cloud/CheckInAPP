@@ -290,7 +290,9 @@ export function PlanningPage() {
   const duplicateShift = async (shift: Shift) => {
     // Copie non assignée, même créneau/site/rôle — pratique pour ouvrir un
     // second poste sur le même horaire, ou comme point de départ avant de
-    // glisser la copie vers un autre jour/employé.
+    // glisser la copie vers un autre jour/employé. Toujours en brouillon, même
+    // si l'original est publié : sinon la copie partirait aussitôt sur le
+    // Shift market, notification comprise.
     setBusyId(shift.id);
     try {
       await apiClient.createShift({
@@ -298,7 +300,7 @@ export function PlanningPage() {
         startsAt: shift.startsAt,
         endsAt: shift.endsAt,
         roleNeeded: shift.roleNeeded,
-        status: shift.status,
+        status: 'draft',
       });
       await refreshShifts();
     } catch (err) {

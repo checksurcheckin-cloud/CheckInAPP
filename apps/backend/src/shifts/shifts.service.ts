@@ -64,8 +64,7 @@ export class ShiftsService {
     // passage explicite à "published" (voir update()) prévient les autres
     // clients.
     //
-    // Exception : créé directement publié (duplication d'un shift publié),
-    // il apparaît tout de suite sur le marché — on prévient son public.
+    // Exception : créé directement publié, il apparaît tout de suite sur le marché — on prévient son public.
     if (shift.status === 'published') {
       await this.notifications.notifyOpenShiftAvailable(companyId, shift.id);
     }

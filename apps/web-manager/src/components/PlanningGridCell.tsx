@@ -114,7 +114,9 @@ export function PlanningGridCell({
   const absencePalette = absence ? absenceColors(absence.type) : null;
   const backgroundColor =
     showHoverTint
-      ? colors.primaryTint
+      ? mint
+        ? MINT_HOVER_BG
+        : colors.primaryTint
       : isPastDay
       ? colors.background
       : absencePalette
@@ -167,6 +169,9 @@ export function PlanningGridCell({
 }
 
 const UNAVAILABLE_BG = colors.dangerTint;
+// La ligne « Shifts disponibles » a déjà le fond de survol des autres cellules
+// (même vert pâle) : un vert plus soutenu, sinon le survol ne se voit pas.
+const MINT_HOVER_BG = `color-mix(in srgb, ${colors.primary} 20%, ${colors.surface})`;
 
 function unavailabilityLabel(info: UnavailabilityInfo): string {
   switch (info.kind) {

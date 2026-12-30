@@ -2,6 +2,26 @@ import React, { useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { apiClient, useAuth } from '../services/AuthService';
 
+// Fond « C géant » : le symbole du logo (mêmes tracés que checkin-mark.svg),
+// agrandi et débordant à gauche ; la carte est à droite. Taille et position
+// dans index.css (.login-*), carte recentrée sur petit écran.
+function LoginBackdrop() {
+  return (
+    <svg
+      className="login-backdrop"
+      aria-hidden="true"
+      viewBox="0 0 48 48"
+      fill="none"
+      strokeWidth={6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M37.4 12.75 A17.5 17.5 0 1 0 37.4 35.25" stroke={colors.primary} />
+      <path d="M18.5 24 L23 28.5 L32 19" stroke="var(--color-brand-light)" />
+    </svg>
+  );
+}
+
 export function LoginPage() {
   const { login } = useAuth();
   const [email, setEmail] = useState('');
@@ -46,7 +66,8 @@ export function LoginPage() {
 
   if (mode !== 'login') {
     return (
-      <div style={styles.container}>
+      <div className="login-page" style={styles.container}>
+        <LoginBackdrop />
         <form style={styles.card} onSubmit={handleForgot}>
           <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
           <h1 style={styles.title}>Mot de passe oublié</h1>
@@ -85,7 +106,8 @@ export function LoginPage() {
   }
 
   return (
-    <div style={styles.container}>
+    <div className="login-page" style={styles.container}>
+      <LoginBackdrop />
       <form style={styles.card} onSubmit={handleSubmit}>
         <img src="/checkin-logo.svg" alt="CheckIn" style={styles.logo} />
         <h1 style={styles.title}>Espace manager</h1>
@@ -133,13 +155,16 @@ const styles: Record<string, React.CSSProperties> = {
     minHeight: '100vh',
     display: 'flex',
     alignItems: 'center',
-    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
     // Vert de la marque (charte : `brand`, élément graphique) — tout le texte
     // reste dans la carte blanche, jamais posé sur ce vert.
     background: colors.brand,
   },
   card: {
+    position: 'relative',
     width: 360,
+    maxWidth: '100%',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.xl,

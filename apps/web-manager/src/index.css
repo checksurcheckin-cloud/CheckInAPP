@@ -4,6 +4,8 @@
   --color-primary: #067647;
   --color-primary-dark: #05603a;
   --color-primary-tint: #ecfdf3;
+  /* Vert clair de la charte (coche du logo sur fond foncé) : graphique seulement. */
+  --color-brand-light: #47cd89;
   --color-on-primary: #ffffff;
   --color-success: #067647;
   --color-warning: #b54708;
@@ -293,5 +295,31 @@ textarea:focus-visible {
 @media (max-width: 880px) {
   .dashboard-wide {
     grid-column: auto !important;
+  }
+}
+
+/* Connexion : symbole géant à gauche, carte à droite (LoginPage). La taille
+   suit la hauteur de la fenêtre, plafonnée par sa largeur. */
+.login-page {
+  justify-content: flex-end;
+  padding: 24px 12.5vw 24px 24px;
+}
+.login-backdrop {
+  --mark-size: min(147.5vh, 92vw);
+  position: absolute;
+  top: 50%;
+  left: calc(var(--mark-size) * -0.28);
+  width: var(--mark-size);
+  height: var(--mark-size);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+@media (max-width: 880px) {
+  .login-page {
+    justify-content: center;
+    padding: 16px;
+  }
+  .login-backdrop {
+    --mark-size: 147.5vh;
   }
 }

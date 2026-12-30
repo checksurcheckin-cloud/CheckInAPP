@@ -10,6 +10,9 @@ import { apiClient } from '../services/AuthService';
 // consultation hors ligne sont listées dans queryClient.ts.
 export const queryKeys = {
   myShifts: ['my-shifts'] as const,
+  // + début du mois affiché (ISO). Jamais gardé sur le téléphone (noms des
+  // collègues) : pas dans PERSISTED_KEYS.
+  myCoworkers: ['my-coworkers'] as const,
   sites: ['sites'] as const,
   users: ['users'] as const,
   openOffers: ['open-offers'] as const,
@@ -28,6 +31,16 @@ export function useMyShifts() {
       const list = await apiClient.getShifts({ mine: true });
       return list.slice().sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     },
+  });
+}
+
+// Collègues présents en même temps que moi, par shift du mois affiché.
+export function useMyCoworkers(monthStart: Date) {
+  const from = monthStart.toISOString();
+  const to = new Date(new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 1).getTime() - 1).toISOString();
+  return useQuery({
+    queryKey: [...queryKeys.myCoworkers, from],
+    queryFn: () => apiClient.getMyCoworkers({ from, to }),
   });
 }
 
@@ -103,12 +116,13 @@ export function useManualRefresh(keys: QueryKey[]) {
 // Signal temps réel du backend (realtime.gateway.ts) -> données du cache à
 // recharger. Les candidatures et offres passent par `shifts:changed`.
 const INVALIDATIONS: Record<string, QueryKey[]> = {
-  'shifts:changed': [queryKeys.myShifts, queryKeys.openOffers],
+  'shifts:changed': [queryKeys.myShifts, queryKeys.myCoworkers, queryKeys.openOffers],
   'availabilities:changed': [queryKeys.myAvailabilities],
   'time-entries:changed': [queryKeys.myTimeEntries],
   'sites:changed': [queryKeys.sites],
   'users:changed': [queryKeys.users],
-  'absences:changed': [queryKeys.myAbsences, queryKeys.openOffers],
+  'absences:changed': [queryKeys.myAbsences, queryKeys.myCoworkers, queryKeys.openOffers],
+  'settings:changed': [queryKeys.myCoworkers],
 };
 
 export function useRealtimeInvalidation(socket: Socket | null) {

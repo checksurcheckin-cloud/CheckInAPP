@@ -1744,6 +1744,25 @@ Cible : PME de 20-100 employés par site.
     la barre latérale. Purement client, rien côté backend. Une nouvelle page
     dans la barre latérale = penser à son étape.
 
+59. **Collègues de shift visibles dans checkin-mobile : ceux qui travaillent
+    en même temps que moi, rien de plus.** Planning : « Avec vous » + initiales
+    sur chaque carte (3 au plus, puis « +N »), et la liste complète (nom, rôle,
+    horaire) en touchant la carte (`components/ShiftCoworkers.tsx`).
+    - `GET /shifts/coworkers?from&to` (62 jours max, `ShiftCoworkersService`) :
+      pour chaque shift publié de l'appelant, les collègues du même magasin
+      dont le shift publié chevauche strictement le sien. Même réponse pour
+      tous les rôles (décision #31). `GET /shifts` ne change pas (décision
+      #11) : un employé ne reçoit toujours que ses propres shifts.
+    - Jamais d'email, de contrat ni de motif d'absence ; un collègue en absence
+      acceptée ce jour-là (décision #42) ou au compte désactivé n'apparaît pas,
+      sans mention.
+    - Réglage entreprise `Company.coworkersVisible` (Réglages, admin, activé
+      par défaut), appliqué côté backend : coupé, la réponse est vide et les
+      cartes ne s'ouvrent plus.
+    - Pas gardé sur le téléphone hors connexion (noms des collègues, hors de
+      `PERSISTED_KEYS`). Pas de vue du planning complet du magasin ni de « qui
+      est en poste » pour les employés : à décider séparément.
+
 ## Design
 
 Avant toute modification d'UI, lis `docs/BRAND.md`.

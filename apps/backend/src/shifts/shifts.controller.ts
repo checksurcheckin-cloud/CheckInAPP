@@ -13,6 +13,8 @@ import { UnassignShiftDto } from './dto/unassign-shift.dto';
 import { ApproveShiftOfferDto } from './dto/approve-shift-offer.dto';
 import { ProposeShiftOnMarketDto } from './dto/propose-shift-on-market.dto';
 import { FindShiftsQueryDto } from './dto/find-shifts-query.dto';
+import { FindCoworkersQueryDto } from './dto/find-coworkers-query.dto';
+import { ShiftCoworkersService } from './shift-coworkers.service';
 import { SiteScopeService } from '../site-scope/site-scope.service';
 
 @ApiTags('shifts')
@@ -23,6 +25,7 @@ export class ShiftsController {
   constructor(
     private readonly shiftsService: ShiftsService,
     private readonly siteScope: SiteScopeService,
+    private readonly coworkers: ShiftCoworkersService,
   ) {}
 
   @Get('shifts')
@@ -31,6 +34,13 @@ export class ShiftsController {
   // restreintes à ses magasins.
   findAll(@CurrentUser() user: AuthenticatedUser, @Query() query: FindShiftsQueryDto) {
     return this.shiftsService.findAll(user, query);
+  }
+
+  // Collègues qui travaillent en même temps que l'appelant (décision #59).
+  // Avant 'shifts/:id', sinon « coworkers » serait lu comme un id.
+  @Get('shifts/coworkers')
+  findMyCoworkers(@CurrentUser() user: AuthenticatedUser, @Query() query: FindCoworkersQueryDto) {
+    return this.coworkers.findMine(user, query);
   }
 
   @Get('shifts/:id')

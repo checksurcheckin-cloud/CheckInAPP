@@ -2,16 +2,19 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, Animated, FlatList, StyleSheet, RefreshControl, Pressable } from 'react-native';
 import { ChevronLeft, ChevronRight, CircleArrowRight, MapPin } from 'lucide-react-native';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
-import type { Shift, Site } from '@horaires/shared-types';
+import type { Shift, ShiftCoworker, Site } from '@horaires/shared-types';
 import { useAuth } from '../services/AuthService';
-import { queryKeys, useManualRefresh, useMyShifts, useRefreshOnFocus, useSites } from '../lib/queries';
+import { queryKeys, useManualRefresh, useMyCoworkers, useMyShifts, useRefreshOnFocus, useSites } from '../lib/queries';
 import { sizes, spacing, useTheme, useThemedStyles, type Theme } from '../theme';
 
 const NO_SHIFTS: Shift[] = [];
 const NO_SITES: Site[] = [];
-const REFRESHED_KEYS = [queryKeys.myShifts, queryKeys.sites];
+const NO_COWORKERS: ShiftCoworker[] = [];
+const REFRESHED_KEYS = [queryKeys.myShifts, queryKeys.myCoworkers, queryKeys.sites];
 import { NotificationBell } from '../components/NotificationBell';
 import { ProfileButton } from '../components/ProfileButton';
+import { CoworkerAvatars, ShiftCoworkersSheet } from '../components/ShiftCoworkers';
+import { withPressedFeedback } from '../lib/pressedStyle';
 
 const STATUS_LABELS: Record<string, string> = {
   assigned: 'Assigné',
@@ -115,6 +118,15 @@ export function PlanningScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const today = useMemo(() => new Date(), []);
   const [monthAnchor, setMonthAnchor] = useState(() => startOfMonth(today));
+  // Collègues de chaque shift du mois (décision #59). Coupé dans les réglages
+  // de l'entreprise : ni initiales ni détail au toucher.
+  const coworkersQuery = useMyCoworkers(monthAnchor);
+  const coworkersEnabled = coworkersQuery.data?.enabled !== false;
+  const coworkersByShift = useMemo(
+    () => new Map((coworkersQuery.data?.shifts ?? []).map((s) => [s.shiftId, s.coworkers])),
+    [coworkersQuery.data],
+  );
+  const [openShift, setOpenShift] = useState<Shift | null>(null);
   const [gridHeight, setGridHeight] = useState(DEFAULT_GRID_HEIGHT);
   const scrollY = useRef(new Animated.Value(0)).current;
   // Instance FlatList sous-jacente (Animated.FlatList n'est plus générique
@@ -382,7 +394,13 @@ export function PlanningScreen() {
     // Un seul encadré à la fois : le prochain shift (en cours compris). Un
     // shift d'aujourd'hui déjà terminé n'est plus mis en avant.
     return (
-      <View style={[styles.card, isNext ? styles.cardToday : null]}>
+      <Pressable
+        style={withPressedFeedback(styles.card, isNext ? styles.cardToday : null)}
+        onPress={() => setOpenShift(item)}
+        disabled={!coworkersEnabled}
+        accessibilityRole={coworkersEnabled ? 'button' : undefined}
+        accessibilityHint={coworkersEnabled ? 'Affiche vos collègues sur ce shift' : undefined}
+      >
         {isNext ? (
           <View style={styles.nextTag}>
             <CircleArrowRight size={14} strokeWidth={2} color={c.primary} />
@@ -411,7 +429,8 @@ export function PlanningScreen() {
           <Text style={styles.site}>{siteName(item.siteId)}</Text>
           {item.roleNeeded ? <Text style={styles.role}> · {item.roleNeeded}</Text> : null}
         </View>
-      </View>
+        {coworkersEnabled ? <CoworkerAvatars coworkers={coworkersByShift.get(item.id) ?? NO_COWORKERS} /> : null}
+      </Pressable>
     );
   };
 
@@ -464,6 +483,14 @@ export function PlanningScreen() {
         onScrollToIndexFailed={onScrollToIndexFailed}
         onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}
         ListFooterComponent={<View style={{ height: footerSpace }} />}
+      />
+      <ShiftCoworkersSheet
+        shift={coworkersEnabled ? openShift : null}
+        siteName={openShift ? siteName(openShift.siteId) : ''}
+        coworkers={openShift && coworkersQuery.data ? (coworkersByShift.get(openShift.id) ?? NO_COWORKERS) : undefined}
+        isError={coworkersQuery.isError && !coworkersQuery.isFetching}
+        onRetry={() => void coworkersQuery.refetch()}
+        onClose={() => setOpenShift(null)}
       />
     </View>
   );

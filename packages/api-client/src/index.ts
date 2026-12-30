@@ -1,6 +1,7 @@
 import type {
   SiteScope,
   ClockInSettings,
+  MyCoworkers,
   AuthResponse,
   Availability,
   Company,
@@ -277,6 +278,7 @@ export class ApiClient {
     mobileClockInEnabled?: boolean;
     jointCommittee?: string | null;
     planningMode?: PlanningMode;
+    coworkersVisible?: boolean;
   }) {
     return this.request<Company>('PATCH', '/companies/me/settings', payload);
   }
@@ -698,6 +700,11 @@ export class ApiClient {
   getShifts(params?: { siteId?: string; from?: string; to?: string; mine?: boolean }) {
     const { mine, ...rest } = params ?? {};
     return this.request<Shift[]>('GET', `/shifts${toQueryString({ ...rest, mine: mine ? 'true' : undefined })}`);
+  }
+
+  // Collègues qui travaillent en même temps que l'appelant, par shift.
+  getMyCoworkers(params: { from: string; to: string }) {
+    return this.request<MyCoworkers>('GET', `/shifts/coworkers${toQueryString(params)}`);
   }
 
   // Écriture réservée en pratique à web-manager (choix produit — un manager

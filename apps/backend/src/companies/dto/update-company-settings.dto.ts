@@ -12,6 +12,11 @@ export class UpdateCompanySettingsDto {
   @IsBoolean()
   mobileClockInEnabled?: boolean;
 
+  // Collègues de shift visibles dans l'app mobile (décision #59).
+  @IsOptional()
+  @IsBoolean()
+  coworkersVisible?: boolean;
+
   // Création des horaires : libre, ou selon les besoins de l'admin (décision #40).
   @IsOptional()
   @IsIn(['free', 'needs'])

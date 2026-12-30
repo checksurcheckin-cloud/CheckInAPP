@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarCog, Check, MapPin, Save, Scale, Smartphone } from 'lucide-react';
+import { CalendarCog, Check, MapPin, Save, Scale, Smartphone, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { PlanningMode } from '@horaires/shared-types';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
@@ -31,6 +31,7 @@ export function SettingsPage() {
         planningMode: company.planningMode ?? 'free',
         mobileClockInEnabled: company.mobileClockInEnabled,
         gpsClockInEnabled: company.gpsClockInEnabled,
+        coworkersVisible: company.coworkersVisible ?? true,
       }
     : null;
   const current = draft ?? saved;
@@ -56,6 +57,7 @@ export function SettingsPage() {
         ...(changes.includes('planningMode') ? { planningMode: current.planningMode } : {}),
         ...(changes.includes('mobileClockInEnabled') ? { mobileClockInEnabled: current.mobileClockInEnabled } : {}),
         ...(changes.includes('gpsClockInEnabled') ? { gpsClockInEnabled: current.gpsClockInEnabled } : {}),
+        ...(changes.includes('coworkersVisible') ? { coworkersVisible: current.coworkersVisible } : {}),
       });
       queryClient.setQueryData(queryKeys.company, updated);
       if (changes.includes('jointCommittee')) void queryClient.invalidateQueries({ queryKey: queryKeys.compliance });
@@ -194,6 +196,16 @@ export function SettingsPage() {
           </p>
           {!isAdmin ? <p style={styles.muted}>Seul un administrateur peut modifier ces réglages.</p> : null}
         </div>
+        <div style={{ ...styles.card, marginTop: spacing.lg }}>
+          <SettingRow
+            icon={<Users size={18} color={colors.primary} strokeWidth={2.25} />}
+            title="Collègues dans l'app mobile"
+            description="Dans son planning, chaque employé voit qui travaille en même temps que lui dans le même magasin : nom, rôle et horaire, rien d'autre. Un collègue absent n'apparaît pas."
+            checked={current.coworkersVisible}
+            disabled={!isAdmin || isSaving}
+            onToggle={() => update({ coworkersVisible: !current.coworkersVisible })}
+          />
+        </div>
 
         {isAdmin ? (
           <div style={styles.saveBar}>
@@ -252,6 +264,7 @@ type Draft = {
   planningMode: PlanningMode;
   mobileClockInEnabled: boolean;
   gpsClockInEnabled: boolean;
+  coworkersVisible: boolean;
 };
 
 function SettingRow({

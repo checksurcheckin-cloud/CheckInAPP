@@ -42,10 +42,28 @@ export interface Company {
   jointCommittee?: string | null;
   // Création des horaires : libre, ou seulement d'après les besoins de l'admin.
   planningMode?: PlanningMode;
+  // Collègues de shift affichés dans l'app mobile.
+  coworkersVisible: boolean;
   createdAt: string;
 }
 
 export type PlanningMode = 'free' | 'needs';
+
+// ---- Collègues de shift (checkin-mobile, Planning) ----
+export interface ShiftCoworker {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  roleNeeded: string | null;
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface MyCoworkers {
+  // false : l'entreprise a coupé l'affichage des collègues.
+  enabled: boolean;
+  shifts: { shiftId: string; coworkers: ShiftCoworker[] }[];
+}
 
 // ---- Besoins journaliers en personnel (page Besoins, admin) ----
 // Heures locales du site ; fin avant début = shift de nuit.

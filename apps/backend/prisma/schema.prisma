@@ -165,6 +165,8 @@ model Company {
   // de conformité du planning (src/compliance). Surchargeable par site.
   jointCommittee       String?      @map("joint_committee")
   planningMode         PlanningMode @default(free) @map("planning_mode")
+  // Collègues de shift affichés dans checkin-mobile (décision #59).
+  coworkersVisible     Boolean      @default(true) @map("coworkers_visible")
   createdAt            DateTime     @default(now()) @map("created_at")
 
   sites                Site[]

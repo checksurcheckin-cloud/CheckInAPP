@@ -4,8 +4,10 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  rectIntersection,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
@@ -127,6 +129,21 @@ export function PlanningPage() {
   const [lastPlacedShiftId, setLastPlacedShiftId] = useState<string | null>(null);
   const [complianceNotice, setComplianceNotice] = useState<string[] | null>(null);
 
+  // La première colonne reste figée pendant le défilement horizontal : les
+  // jours passés dessous ne doivent pas recevoir de dépose. On ne garde donc
+  // de chaque cellule que sa partie visible, à droite de la colonne figée.
+  const cornerCellRef = useRef<HTMLDivElement>(null);
+  const visibleCellIntersection = useCallback<CollisionDetection>((args) => {
+    const edge = cornerCellRef.current?.getBoundingClientRect().right;
+    if (edge === undefined) return rectIntersection(args);
+    const droppableRects: typeof args.droppableRects = new Map();
+    args.droppableRects.forEach((rect, id) => {
+      if (rect.right <= edge) return;
+      const left = Math.max(rect.left, edge);
+      droppableRects.set(id, { ...rect, left, width: rect.right - left });
+    });
+    return rectIntersection({ ...args, droppableRects });
+  }, []);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const templateSentinelRef = useRef<HTMLDivElement>(null);
@@ -613,7 +630,7 @@ export function PlanningPage() {
   const alertCount = compliance.alerts.length;
 
   return (
-    <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={visibleCellIntersection} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
       <div style={styles.header}>
         <h1 style={styles.title}>Planning</h1>
         <div style={styles.headerRight}>
@@ -819,10 +836,10 @@ export function PlanningPage() {
           <div className="planning-grid-wrapper" style={styles.gridWrapper}>
             <div
               className="planning-grid"
-              style={{ ...styles.grid, gridTemplateColumns: `220px repeat(${days.length}, minmax(160px, 1fr))` }}
+              style={{ ...styles.grid, gridTemplateColumns: `clamp(150px, 40vw, 220px) repeat(${days.length}, minmax(160px, 1fr))` }}
             >
               {/* Ligne d'en-tête : sélecteur Semaine/Jour + un en-tête par jour affiché */}
-              <div style={styles.cornerCell}>
+              <div ref={cornerCellRef} style={styles.cornerCell}>
                 <select
                   style={styles.scopeSelect}
                   value={weekScope}
@@ -1254,9 +1271,12 @@ const styles: Record<string, React.CSSProperties> = {
     overflow: 'auto',
     backgroundColor: colors.surface,
   },
-  grid: { display: 'grid' },
+  // minWidth : la grille prend la largeur de toutes ses colonnes, sinon la
+  // première colonne (sticky) décroche avant la fin du défilement.
+  grid: { display: 'grid', minWidth: 'min-content' },
   cornerCell: {
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.xs,
     padding: `${spacing.sm}px ${spacing.md}px`,
@@ -1325,6 +1345,9 @@ const styles: Record<string, React.CSSProperties> = {
     borderRight: `1px solid ${colors.border}`,
     borderBottom: `1px solid ${colors.border}`,
     backgroundColor: colors.accentTint,
+    position: 'sticky',
+    left: 0,
+    zIndex: 2,
   },
   overlayChip: {
     borderRadius: radius.md,

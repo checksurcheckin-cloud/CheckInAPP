@@ -204,6 +204,8 @@ const styles: Record<string, React.CSSProperties> = {
     borderRight: `1px solid ${colors.border}`,
     borderBottom: `1px solid ${colors.border}`,
     transition: 'background-color 0.15s ease',
+    // Garde les cartes (zIndex pendant un glisser) sous la colonne figée.
+    isolation: 'isolate',
   },
   unavailableTag: {
     display: 'inline-flex',

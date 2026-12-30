@@ -57,6 +57,10 @@ const styles: Record<string, React.CSSProperties> = {
     borderRight: `1px solid ${colors.border}`,
     borderBottom: `1px solid ${colors.border}`,
     backgroundColor: colors.surface,
+    // Figée à gauche : seuls les jours défilent horizontalement.
+    position: 'sticky',
+    left: 0,
+    zIndex: 2,
   },
   avatar: {
     width: 36,

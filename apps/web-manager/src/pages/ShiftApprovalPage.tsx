@@ -10,7 +10,7 @@ import { Dialog } from '../components/Dialog';
 import { MarketProposalDialog, marketScopeLabel } from '../components/MarketProposalDialog';
 import { durationMinutes, formatDurationLabel } from '../lib/date';
 import { failure, type ErrorState } from '../lib/errors';
-import { ErrorDialog } from '../components/ErrorNotice';
+import { ErrorDialog, loadError } from '../components/ErrorNotice';
 
 const NO_OFFERS: PendingShiftOffer[] = [];
 const NO_USERS: User[] = [];
@@ -220,7 +220,7 @@ export function ShiftApprovalPage() {
         candidatent, choisissez-en une puis validez.
       </p>
 
-      {isLoading ? (
+      {loadError('loadSwaps', offersQuery, usersQuery, scopeQuery) ?? (isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : (
         <>
@@ -317,7 +317,7 @@ export function ShiftApprovalPage() {
             )}
           </section>
         </>
-      )}
+      ))}
 
       <MarketProposalDialog
         shift={marketTarget}

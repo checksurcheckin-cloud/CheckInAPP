@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, CircleArrowRight, MapPin } from 'lucide-reac
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import type { Shift, ShiftCoworker, Site } from '@horaires/shared-types';
 import { useAuth } from '../services/AuthService';
+import { loadError } from '../components/ErrorNotice';
 import { queryKeys, useManualRefresh, useMyCoworkers, useMyShifts, useRefreshOnFocus, useSites } from '../lib/queries';
 import { sizes, spacing, useTheme, useThemedStyles, type Theme } from '../theme';
 
@@ -478,7 +479,7 @@ export function PlanningScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         ListHeaderComponent={gridHeader}
-        ListEmptyComponent={<Text style={styles.empty}>Aucun shift ce mois-ci.</Text>}
+        ListEmptyComponent={loadError('loadPlanning', myShiftsQuery) ?? <Text style={styles.empty}>Aucun shift ce mois-ci.</Text>}
         renderItem={renderRow}
         onScrollToIndexFailed={onScrollToIndexFailed}
         onLayout={(e) => setListHeight(e.nativeEvent.layout.height)}
@@ -488,7 +489,7 @@ export function PlanningScreen() {
         shift={coworkersEnabled ? openShift : null}
         siteName={openShift ? siteName(openShift.siteId) : ''}
         coworkers={openShift && coworkersQuery.data ? (coworkersByShift.get(openShift.id) ?? NO_COWORKERS) : undefined}
-        isError={coworkersQuery.isError && !coworkersQuery.isFetching}
+        error={coworkersQuery.isFetching ? null : coworkersQuery.error}
         onRetry={() => void coworkersQuery.refetch()}
         onClose={() => setOpenShift(null)}
       />

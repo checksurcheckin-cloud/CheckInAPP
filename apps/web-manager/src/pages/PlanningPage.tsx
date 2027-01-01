@@ -14,7 +14,6 @@ import {
 import { AlertTriangle, ChevronLeft, ChevronRight, Plus, Scale, Send } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows, shiftPalette } from '@horaires/ui-tokens';
 import type { Absence, Availability, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { canManageSite } from '../lib/siteScope';
 import {
@@ -61,6 +60,8 @@ import {
   nextAvailablePaletteIndex,
   type ShiftTemplate,
 } from '../lib/shiftTemplates';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorDialog, ErrorNotice, loadError } from '../components/ErrorNotice';
 
 type ViewMode = 'week' | 'month';
 type WeekScope = 'week' | 'day';
@@ -110,11 +111,12 @@ export function PlanningPage() {
   const [templateStartTime, setTemplateStartTime] = useState('09:00');
   const [templateEndTime, setTemplateEndTime] = useState('17:00');
   const [templateRole, setTemplateRole] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [activeDrag, setActiveDrag] = useState<DragPayload | null>(null);
-  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  // Échec d'une action du planning (conflit, absence, réseau…), en fenêtre.
+  const [planningError, setPlanningError] = useState<Exclude<ErrorState, string>>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   // Shift venu du Shift market dont on a cliqué le X : le remettre sur le
   // marché ou le supprimer (choix du manager).
@@ -274,14 +276,14 @@ export function PlanningPage() {
     setDeleteTarget(shiftId);
   };
 
-  const confirmDeleteShift = async () => {
-    if (!deleteTarget) return;
-    const shiftId = deleteTarget;
+  const confirmDeleteShift = async (shiftId: string) => {
     setDeleteTarget(null);
     setBusyId(shiftId);
     try {
       await apiClient.deleteShift(shiftId);
       await refreshShifts();
+    } catch (err) {
+      setPlanningError(failure(err, 'deleteShift', () => confirmDeleteShift(shiftId)));
     } finally {
       setBusyId(null);
     }
@@ -305,7 +307,7 @@ export function PlanningPage() {
       await refreshShifts();
     } catch (err) {
       // Ex. mode « selon les besoins » : la copie dépasserait le besoin.
-      setConflictMessage(err instanceof ApiError ? err.message : 'Impossible de dupliquer ce shift');
+      setPlanningError(failure(err, 'createShift', () => duplicateShift(shift)));
     } finally {
       setBusyId(null);
     }
@@ -363,7 +365,9 @@ export function PlanningPage() {
       await refreshShifts();
       setLastPlacedShiftId(shiftId);
     } catch (err) {
-      setConflictMessage(err instanceof ApiError ? err.message : 'Impossible de déplacer ce shift');
+      setPlanningError(
+        failure(err, 'saveShift', () => moveShift(shiftId, oldStartsAt, oldEndsAt, targetDateISO, targetEmployeeId)),
+      );
     } finally {
       setBusyId(null);
     }
@@ -378,7 +382,7 @@ export function PlanningPage() {
       await apiClient.unassignShift(shiftId, keepOnMarket);
       await refreshShifts();
     } catch (err) {
-      setConflictMessage(err instanceof ApiError ? err.message : "Impossible de retirer l'employé de ce shift");
+      setPlanningError(failure(err, 'unassignShift', () => unassign(shiftId, keepOnMarket)));
     } finally {
       setBusyId(null);
     }
@@ -434,19 +438,26 @@ export function PlanningPage() {
         try {
           await apiClient.assignShift(created.id, targetEmployeeId);
         } catch (err) {
-          setConflictMessage(
-            err instanceof ApiError ? err.message : "Impossible d'assigner cet employé à ce shift",
-          );
+          // Le shift existe déjà : réessayer ne refait que l'assignation.
+          setPlanningError(failure(err, 'assignShift', () => assign(created.id, targetEmployeeId)));
         }
       }
       await refreshShifts();
       setLastPlacedShiftId(created.id);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Échec de la création du shift';
-      // Mode besoins : pas de formulaire où afficher l'erreur (hors besoins,
-      // besoin déjà couvert…) — la même fenêtre qu'un conflit d'assignation.
-      if (needsMode) setConflictMessage(message);
-      else setError(message);
+      setPlanningError(failure(err, 'createShift', () => placeTemplate(template, targetDateISO, targetEmployeeId)));
+    }
+  };
+
+  const assign = async (shiftId: string, employeeId: string) => {
+    setBusyId(shiftId);
+    try {
+      await apiClient.assignShift(shiftId, employeeId);
+      await refreshShifts();
+    } catch (err) {
+      setPlanningError(failure(err, 'assignShift', () => assign(shiftId, employeeId)));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -455,6 +466,8 @@ export function PlanningPage() {
     try {
       await apiClient.updateShift(shiftId, { status: 'published' });
       await refreshShifts();
+    } catch (err) {
+      setPlanningError(failure(err, 'publishShift', () => publishShift(shiftId)));
     } finally {
       setBusyId(null);
     }
@@ -478,6 +491,10 @@ export function PlanningPage() {
       }
       await Promise.all(draftIds.map((id) => apiClient.updateShift(id, { status: 'published' })));
       await refreshShifts();
+    } catch (err) {
+      // Une partie a pu être publiée : on montre l'état réel.
+      await refreshShifts();
+      setPlanningError(failure(err, 'publishShift'));
     } finally {
       setIsPublishing(false);
     }
@@ -498,13 +515,15 @@ export function PlanningPage() {
     if (overData.type !== 'cell') return;
 
     if (activeData.type === 'template' && activeData.needDate && dayKey(new Date(overData.date)) !== activeData.needDate) {
-      setConflictMessage(
-        `Ce besoin est prévu le ${new Date(`${activeData.needDate}T12:00:00`).toLocaleDateString('fr-BE', {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-        })} : déposez-le dans la colonne de ce jour.`,
-      );
+      setPlanningError({
+        title: 'Assignation impossible',
+        message: `Ce besoin est prévu le ${new Date(`${activeData.needDate}T12:00:00`).toLocaleDateString('fr-BE', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          })} : déposez-le dans la colonne de ce jour.`,
+        canRetry: false,
+      });
       return;
     }
 
@@ -773,7 +792,7 @@ export function PlanningPage() {
             Créer le modèle
           </button>
         </form>
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} />
 
         {templates.length === 0 ? (
           <p style={styles.emptyTemplates}>Aucun modèle pour l'instant — créez-en un ci-dessus.</p>
@@ -831,7 +850,7 @@ export function PlanningPage() {
         </>
       ) : null}
 
-      {viewMode === 'week' ? (
+      {loadError('loadPlanning', scopeQuery, shiftsQuery) ?? (viewMode === 'week' ? (
         isLoading ? (
           <p style={styles.muted}>Chargement…</p>
         ) : (
@@ -952,7 +971,7 @@ export function PlanningPage() {
         <p style={styles.muted}>Chargement…</p>
       ) : (
         <MonthCalendar monthAnchor={monthAnchor} shifts={shifts} onSelectShift={jumpToShiftWeek} />
-      )}
+      ))}
 
       <DragOverlay>
         {activeDrag?.type === 'shift' ? (
@@ -986,14 +1005,7 @@ export function PlanningPage() {
         ) : null}
       </DragOverlay>
 
-      <Dialog
-        open={conflictMessage !== null}
-        variant="warning"
-        title="Assignation impossible"
-        message={conflictMessage ?? ''}
-        cancelLabel="Compris"
-        onClose={() => setConflictMessage(null)}
-      />
+      <ErrorDialog error={planningError} onClose={() => setPlanningError(null)} />
 
       <Dialog
         open={deleteTarget !== null}
@@ -1002,7 +1014,7 @@ export function PlanningPage() {
         message="Cette action est définitive et retire aussi toute assignation liée à ce shift."
         confirmLabel="Supprimer"
         cancelLabel="Annuler"
-        onConfirm={confirmDeleteShift}
+        onConfirm={() => deleteTarget && void confirmDeleteShift(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
       />
 
@@ -1168,7 +1180,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     cursor: 'pointer',
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, marginTop: spacing.sm },
   muted: { color: colors.textSecondary },
   // Défile horizontalement au lieu de s'empiler sur plusieurs lignes passé
   // un certain nombre de modèles — la bibliothèque reste sur une seule

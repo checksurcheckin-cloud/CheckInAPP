@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Check, Megaphone, Pencil, Plus, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Absence, CreateAbsencePayload, User } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, useAbsenceShifts, useAbsences, useSiteScope, useUsers } from '../lib/queries';
 import { Dialog } from '../components/Dialog';
@@ -16,6 +15,9 @@ import {
   absencePeriodLabel,
   dateKey,
 } from '../lib/absences';
+import { type ErrorContext } from '@horaires/api-client';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 const NO_USERS: User[] = [];
 const NO_ABSENCES: Absence[] = [];
@@ -35,7 +37,7 @@ export function AbsencesPage() {
   const absences = absencesQuery.data ?? NO_ABSENCES;
   const [dialog, setDialog] = useState<{ absence: Absence | null } | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Absence | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   // Même règle que la page Équipe (décision #36).
   const canManage = (u: { role?: string; siteId?: string | null } | undefined) =>
@@ -54,13 +56,13 @@ export function AbsencesPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.absences });
 
-  const run = async (action: () => Promise<unknown>, fallback: string) => {
+  const run = async (action: () => Promise<unknown>, context: ErrorContext) => {
     setError(null);
     try {
       await action();
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
+      setError(failure(err, context, () => run(action, context)));
     }
   };
 
@@ -99,9 +101,9 @@ export function AbsencesPage() {
         </button>
       </div>
 
-      {error ? <p style={styles.error}>{error}</p> : null}
+      <ErrorNotice error={error} />
 
-      {absencesQuery.isPending ? (
+      {loadError('loadAbsences', absencesQuery) ?? (absencesQuery.isPending ? (
         <p style={styles.muted}>Chargement…</p>
       ) : (
         <>
@@ -120,7 +122,7 @@ export function AbsencesPage() {
                         <button
                           className="btn"
                           style={styles.approveButton}
-                          onClick={() => void run(() => apiClient.approveAbsence(a.id), "Impossible d'accepter")}
+                          onClick={() => void run(() => apiClient.approveAbsence(a.id), 'handleAbsence')}
                         >
                           <Check size={14} strokeWidth={2.5} />
                           Accepter
@@ -128,7 +130,7 @@ export function AbsencesPage() {
                         <button
                           className="btn"
                           style={styles.secondaryButton}
-                          onClick={() => void run(() => apiClient.rejectAbsence(a.id), 'Impossible de refuser')}
+                          onClick={() => void run(() => apiClient.rejectAbsence(a.id), 'handleAbsence')}
                         >
                           <X size={14} strokeWidth={2.5} />
                           Refuser
@@ -162,7 +164,7 @@ export function AbsencesPage() {
                             onChange={(e) =>
                               void run(
                                 () => apiClient.updateAbsence(a.id, { certificateReceived: e.target.checked }),
-                                "Impossible d'enregistrer le certificat",
+                                'saveAbsence',
                               )
                             }
                           />
@@ -196,7 +198,7 @@ export function AbsencesPage() {
             )}
           </section>
         </>
-      )}
+      ))}
 
       <AbsenceDialog
         open={dialog !== null}
@@ -221,7 +223,7 @@ export function AbsencesPage() {
         onConfirm={() => {
           const target = cancelTarget;
           setCancelTarget(null);
-          if (target) void run(() => apiClient.cancelAbsence(target.id), "Impossible d'annuler l'absence");
+          if (target) void run(() => apiClient.cancelAbsence(target.id), 'cancelAbsence');
         }}
       />
     </div>
@@ -240,7 +242,7 @@ function AbsenceRow({
   name: string;
   showShifts?: boolean;
   manageable?: boolean;
-  onError?: (message: string) => void;
+  onError?: (error: ErrorState) => void;
   children?: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
@@ -256,10 +258,11 @@ function AbsenceRow({
   const release = async () => {
     setConfirmRelease(false);
     setReleasing(true);
+    onError?.(null);
     try {
       const result = await apiClient.releaseAbsenceShifts(absence.id);
       if (result.failed.length > 0) {
-        onError?.(`${result.failed.length} shift(s) n'ont pas pu être remis sur le Shift market : ${result.failed[0].reason}`);
+        onError?.(`${result.failed.length} shift(s) n'ont pas pu être remis sur le Shift market. Vérifiez-les dans le planning.`);
       }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.absences }),
@@ -267,7 +270,7 @@ function AbsenceRow({
         queryClient.invalidateQueries({ queryKey: queryKeys.pendingOffers }),
       ]);
     } catch (err) {
-      onError?.(err instanceof ApiError ? err.message : 'Impossible de remettre les shifts sur le Shift market');
+      onError?.(failure(err, 'releaseShifts', release));
     } finally {
       setReleasing(false);
     }
@@ -344,7 +347,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     cursor: 'pointer',
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm },
   muted: { color: colors.textSecondary },
   section: { marginBottom: spacing.xl },
   sectionTitle: {

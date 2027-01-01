@@ -9,7 +9,9 @@ import { queryKeys, useManualRefresh, useMyAvailabilities, useRefreshOnFocus } f
 
 const NO_AVAILABILITIES: Availability[] = [];
 const REFRESHED_KEYS = [queryKeys.myAvailabilities];
-import { ConfirmationBanner } from '../components/ConfirmationBanner';
+import { ConfirmationBanner, type Banner } from '../components/ConfirmationBanner';
+import { loadError } from '../components/ErrorNotice';
+import { failure } from '../lib/errors';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { BeachIcon } from '../components/BeachIcon';
 import { useNavigation } from '@react-navigation/native';
@@ -168,7 +170,8 @@ export function AvailabilitiesScreen() {
   const weekDates = useMemo(() => DAYS.map((_, i) => addDays(weekStart, i)), [weekStart]);
   // Depuis le cache (hors ligne compris), rechargé à chaque
   // `availabilities:changed`.
-  const availabilities = useMyAvailabilities(user?.id).data ?? NO_AVAILABILITIES;
+  const availabilitiesQuery = useMyAvailabilities(user?.id);
+  const availabilities = availabilitiesQuery.data ?? NO_AVAILABILITIES;
   const queryClient = useQueryClient();
   useRefreshOnFocus(REFRESHED_KEYS);
   const refreshNow = useManualRefresh(REFRESHED_KEYS);
@@ -178,7 +181,7 @@ export function AvailabilitiesScreen() {
   const [rangeMode, setRangeMode] = useState<RangeMode>('from');
   const [rangeTime, setRangeTime] = useState(DEFAULT_RANGE_TIME);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(null);
   // Jour pour lequel on demande comment traiter la récurrence en dessous
   // avant de le remettre disponible — voir toggleDay.
   const [recurringPromptDay, setRecurringPromptDay] = useState<number | null>(null);
@@ -268,7 +271,7 @@ export function AvailabilitiesScreen() {
       // le défaut suffit) : rien à faire.
       await load();
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la mise à jour' });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability', () => toggleDay(day)) });
     } finally {
       setBusyDay(null);
     }
@@ -296,7 +299,7 @@ export function AvailabilitiesScreen() {
       }
       await load();
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la mise à jour' });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability') });
     } finally {
       setBusyDay(null);
     }
@@ -319,7 +322,7 @@ export function AvailabilitiesScreen() {
       }
       await load();
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la mise à jour' });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability') });
     } finally {
       setBusyDay(null);
     }
@@ -374,7 +377,7 @@ export function AvailabilitiesScreen() {
       setEditingDay(null);
       await load();
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : "Échec de l'enregistrement" });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability') });
     } finally {
       setBusyDay(null);
     }
@@ -400,7 +403,7 @@ export function AvailabilitiesScreen() {
       setEditingDay(null);
       await load();
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la mise à jour' });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability', () => applyRecurringFullDayBlock(day)) });
     } finally {
       setBusyDay(null);
     }
@@ -462,13 +465,14 @@ export function AvailabilitiesScreen() {
         </Pressable>
       </View>
 
-      {banner ? <ConfirmationBanner kind={banner.kind} message={banner.message} onHide={() => setBanner(null)} /> : null}
+      {banner ? <ConfirmationBanner banner={banner} onHide={() => setBanner(null)} /> : null}
 
       <ScrollView
         contentContainerStyle={[styles.list, rangeDirty && styles.listWithSaveBar]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} tintColor={c.primary} colors={[c.primary]} />}
       >
+        {loadError('loadAvailabilities', availabilitiesQuery)}
         {DAYS.map((label, day) => {
           const record = recordForDay.get(day);
           const override = overrideForDay.get(day);

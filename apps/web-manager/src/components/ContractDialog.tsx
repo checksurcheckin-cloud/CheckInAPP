@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { ContractType, PayrollStatus, User } from '@horaires/shared-types';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 export const CONTRACT_LABELS: Record<ContractType, string> = {
   full_time: 'Temps plein',
@@ -158,7 +160,7 @@ type Props = {
 export function ContractDialog({ employee, onClose, onSave }: Props) {
   const [form, setForm] = useState<ContractForm>(EMPTY_CONTRACT_FORM);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   useEffect(() => {
     if (!employee) return;
@@ -180,7 +182,7 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
       await onSave(employee.id, checked.payload);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Échec de la mise à jour');
+      setError(failure(err, 'saveContract'));
     } finally {
       setIsSaving(false);
     }
@@ -199,7 +201,7 @@ export function ContractDialog({ employee, onClose, onSave }: Props) {
 
         <ContractFields value={form} onChange={setForm} />
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={handleSave} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={onClose}>
@@ -260,7 +262,6 @@ export const dialogStyles: Record<string, React.CSSProperties> = {
     fontSize: typography.sizes.sm,
   },
   hint: { fontSize: typography.sizes.xs, color: colors.textSecondary },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0 },
   actions: { display: 'flex', gap: spacing.sm, justifyContent: 'flex-end', marginTop: spacing.sm },
   secondaryButton: {
     padding: `${spacing.sm}px ${spacing.lg}px`,

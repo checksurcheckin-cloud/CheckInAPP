@@ -11,9 +11,10 @@ import type {
   PayCodeSuggestionResult,
   PayCodeUnit,
 } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys } from '../lib/queries';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 type Row = { externalCode: string; externalLabel: string; exportUnit: PayCodeExportUnit };
 // Clé `${code}|${status}` — une ligne générale ('all') et d'éventuelles
@@ -108,7 +109,7 @@ export function PayCodesPage() {
   const [verified, setVerified] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -178,7 +179,7 @@ export function PayCodesPage() {
         `${proposed.length} correspondance(s) proposée(s), dont ${toCheck} à vérifier de près. Rien n'est enregistré : relisez chaque ligne, puis enregistrez.`,
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "L'analyse du document a échoué");
+      setError(failure(err, 'analyzePayCodes'));
     } finally {
       setIsAnalyzing(false);
       if (fileInput.current) fileInput.current.value = '';
@@ -211,7 +212,7 @@ export function PayCodesPage() {
       setNotice('Codes de paie enregistrés.');
       await queryClient.invalidateQueries({ queryKey: queryKeys.payCodes });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'savePayCodes'));
     } finally {
       setIsSaving(false);
     }
@@ -275,11 +276,9 @@ export function PayCodesPage() {
         Un code laissé vide n'est pas exporté.
       </p>
 
-      {query.isPending ? (
+      {loadError('loadPayCodes', query) ?? (query.isPending ? (
         <p style={styles.muted}>Chargement…</p>
-      ) : !data ? (
-        <p style={styles.error}>Impossible de charger les codes de paie.</p>
-      ) : (
+      ) : !data ? null : (
         <>
           <div style={styles.aiCard}>
             <div style={styles.aiIcon}>
@@ -315,7 +314,7 @@ export function PayCodesPage() {
           </div>
 
           {notice ? <p style={styles.notice}>{notice}</p> : null}
-          {error ? <p style={styles.error}>{error}</p> : null}
+          <ErrorNotice error={error} />
 
           {FAMILIES.map(({ family, title, hint }) => (
             <section key={family} style={styles.section}>
@@ -453,7 +452,7 @@ export function PayCodesPage() {
             </div>
           ) : null}
         </>
-      )}
+      ))}
     </div>
   );
 }
@@ -462,7 +461,6 @@ const styles: Record<string, React.CSSProperties> = {
   title: { fontSize: typography.sizes['2xl'], fontWeight: 700, color: colors.textPrimary, margin: 0 },
   intro: { fontSize: typography.sizes.sm, color: colors.textSecondary, margin: `${spacing.xs}px 0 ${spacing.lg}px`, maxWidth: 780, lineHeight: 1.5 },
   muted: { color: colors.textSecondary },
-  error: { color: colors.danger, fontSize: typography.sizes.sm },
   notice: {
     fontSize: typography.sizes.sm,
     padding: `${spacing.sm}px ${spacing.md}px`,

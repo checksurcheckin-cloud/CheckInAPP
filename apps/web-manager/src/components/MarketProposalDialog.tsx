@@ -3,6 +3,8 @@ import { Search } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { MarketScope, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Props = {
   shift: Shift | null;
@@ -22,7 +24,7 @@ export function MarketProposalDialog({ shift, sites, users, onClose, onSave }: P
   const [userIds, setUserIds] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   // Employés qui travaillent déjà pendant ce créneau, tous sites confondus —
   // on ne leur propose pas un second shift au même moment (le marché les
   // filtre aussi côté backend, listOpenOffers).
@@ -96,7 +98,7 @@ export function MarketProposalDialog({ shift, sites, users, onClose, onSave }: P
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Impossible de proposer ce shift');
+      setError(failure(err, 'proposeOnMarket'));
     } finally {
       setIsSaving(false);
     }
@@ -199,7 +201,7 @@ export function MarketProposalDialog({ shift, sites, users, onClose, onSave }: P
           <p style={styles.note}>Ce shift est encore en brouillon : le proposer le publiera.</p>
         ) : null}
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={handleSave} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={onClose}>
@@ -340,7 +342,6 @@ const styles: Record<string, React.CSSProperties> = {
     padding: spacing.sm,
     borderRadius: radius.md,
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0 },
   actions: { display: 'flex', gap: spacing.sm, justifyContent: 'flex-end', marginTop: spacing.sm },
   secondaryButton: {
     padding: `${spacing.sm}px ${spacing.lg}px`,

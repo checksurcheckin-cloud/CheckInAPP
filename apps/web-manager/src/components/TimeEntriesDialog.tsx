@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { TimeEntryDayItem, TimeEntrySource, TimeEntryType } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { colors, radius, spacing, typography } from '@horaires/ui-tokens';
 import { apiClient } from '../services/AuthService';
 import { queryKeys } from '../lib/queries';
 import { dialogStyles as s } from './ContractDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from './ErrorNotice';
 
 const TYPE_LABELS: Record<TimeEntryType, string> = {
   clock_in: 'Arrivée',
@@ -80,8 +81,8 @@ export function TimeEntriesDialog({
 
         {dayQuery.isPending ? (
           <p style={styles.muted}>Chargement…</p>
-        ) : dayQuery.isError ? (
-          <p style={s.error}>Impossible de charger les pointages.</p>
+        ) : dayQuery.isError && !dayQuery.data ? (
+          loadError('loadTimeEntries', dayQuery)
         ) : entries.length === 0 ? (
           <p style={styles.muted}>Aucun pointage ce jour-là.</p>
         ) : (
@@ -193,7 +194,7 @@ function ActionForm({
   const [nextDay, setNextDay] = useState(entry.nextDay);
   const [type, setType] = useState<TimeEntryType>(entry.type);
   const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [saving, setSaving] = useState(false);
 
   const title =
@@ -227,7 +228,7 @@ function ActionForm({
         await onDone('Pointage restauré.');
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible');
+      setError(failure(err, 'correctTimeEntry'));
       setSaving(false);
     }
   };
@@ -269,7 +270,7 @@ function ActionForm({
           onChange={(e) => setReason(e.target.value)}
         />
       </label>
-      {error ? <p style={s.error}>{error}</p> : null}
+      <ErrorNotice error={error} onRetry={save} />
       <div style={s.actions}>
         <button className="btn" style={s.secondaryButton} onClick={onCancel}>
           Annuler

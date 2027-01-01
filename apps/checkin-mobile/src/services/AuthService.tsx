@@ -31,6 +31,8 @@ export const apiClient = new ApiClient({
 interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
+  // Le serveur a refusé la session : l'écran de connexion l'explique.
+  sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   socket: Socket | null;
@@ -63,6 +65,7 @@ async function clearSession() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [socket, setSocket] = useState<Socket | null>(null);
 
   // Connexion websocket dérivée de l'état d'auth : dès qu'un user est
@@ -91,6 +94,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     onUnauthorized = () => {
+      // Sans session en cours, un 401 est un mot de passe refusé.
+      if (currentAccessToken) setSessionExpired(true);
       // Le refresh token a expiré ou été révoqué — retour à l'écran de login.
       void logout();
     };
@@ -121,11 +126,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const response = await apiClient.login(email, password);
     await clearQueryCache();
     await persistSession(response.accessToken, response.refreshToken, response.user);
+    setSessionExpired(false);
     setUser(response.user);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, socket }}>
+    <AuthContext.Provider value={{ user, isLoading, sessionExpired, login, logout, socket }}>
       {children}
     </AuthContext.Provider>
   );

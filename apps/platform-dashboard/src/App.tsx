@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from './lib/queryClient';
 import { AuthProvider, useAuth } from './lib/auth';
+import { ErrorNotice } from './components/ErrorNotice';
 import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -32,9 +33,16 @@ export default function App() {
 }
 
 function Root() {
-  const { admin, isLoading } = useAuth();
+  const { admin, isLoading, sessionError, checkSession } = useAuth();
 
   if (isLoading) return <div className="splash">Chargement…</div>;
+  if (sessionError) {
+    return (
+      <div className="splash">
+        <ErrorNotice error={sessionError} context="loadPlatform" onRetry={checkSession} />
+      </div>
+    );
+  }
   if (!admin) return <LoginPage />;
 
   return (

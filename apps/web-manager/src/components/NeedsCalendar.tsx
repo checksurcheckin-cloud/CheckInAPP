@@ -24,6 +24,8 @@ import {
 } from '../lib/shiftTemplates';
 import { ShiftTemplateCard } from './ShiftTemplateCard';
 import { mergeNeedLines } from '../lib/needs';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 // Modifications pas encore enregistrées, par date : les besoins de
 // l'exception, ou null pour revenir à la semaine type.
@@ -68,7 +70,7 @@ export function NeedsCalendar({ siteId, needs, drafts, onDraftsChange, onEditDat
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('17:00');
   const [role, setRole] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [activeDrag, setActiveDrag] = useState<DraggedTemplate | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -157,7 +159,7 @@ export function NeedsCalendar({ siteId, needs, drafts, onDraftsChange, onEditDat
         remaining.delete(date);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveNeeds'));
     } finally {
       // Ce qui est passé est enregistré ; le reste reste en brouillon.
       onDraftsChange(remaining);
@@ -243,7 +245,7 @@ export function NeedsCalendar({ siteId, needs, drafts, onDraftsChange, onEditDat
             </button>
           </div>
         ) : null}
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={saveDrafts} />
       </div>
 
       <div style={styles.monthNav}>
@@ -442,7 +444,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   templateRow: { display: 'flex', gap: spacing.sm, flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden', paddingBottom: spacing.xs },
   emptyTemplates: { fontSize: typography.sizes.xs, color: colors.textSecondary, fontStyle: 'italic', margin: 0 },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: `${spacing.xs}px 0 0` },
   monthNav: { display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, flexWrap: 'wrap' },
   navButton: {
     width: 30,

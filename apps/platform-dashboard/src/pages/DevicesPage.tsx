@@ -8,7 +8,7 @@ import { OnlineBadge, PageHeader, QueryState } from '../components/ui';
 type Filter = 'all' | 'online' | 'offline';
 
 export function DevicesPage() {
-  const { data, isPending, error } = useQuery({ queryKey: ['devices'], queryFn: api.devices, refetchInterval: 60_000 });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['devices'], queryFn: api.devices, refetchInterval: 60_000 });
   const [filter, setFilter] = useState<Filter>('all');
 
   const rows = useMemo(
@@ -32,7 +32,7 @@ export function DevicesPage() {
           ))}
         </div>
       </div>
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? (
         <div className="card table-card">
           <table>

@@ -8,13 +8,14 @@ import { useOfflineQueue } from '../services/OfflineQueue';
 import { loadEmployees, saveEmployees } from '../lib/employeeCache';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { PinPad } from '../components/PinPad';
+import { ErrorNotice } from '../components/ErrorNotice';
 import { ConfirmationOverlay } from '../components/ConfirmationOverlay';
+import { failure, type Failure } from '../lib/errors';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
 type Props = { onDone: () => void };
 type Feedback =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string }
-  | { kind: 'error'; message: string }
   | { kind: 'queued'; name: string | null; time: string };
 
 const PIN_LENGTH = 4;
@@ -36,11 +37,13 @@ function initials(e: KioskEmployee): string {
 // liste du site, puis tape son PIN à 4 chiffres (validé dès le 4e chiffre).
 export function PinEntryScreen({ onDone }: Props) {
   const [employees, setEmployees] = useState<KioskEmployee[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<Failure | null>(null);
+  // Incrémenté par « Réessayer ».
+  const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<KioskEmployee | null>(null);
   const [pin, setPin] = useState('');
-  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<Failure | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
 
@@ -51,14 +54,16 @@ export function PinEntryScreen({ onDone }: Props) {
   // choisir son nom : le pointage part en file (décision #53).
   useEffect(() => {
     let cancelled = false;
-    const fromCache = async (fallback: string) => {
+    setLoadError(null);
+    const fail = (err: unknown) => setLoadError(failure(err, 'loadKioskEmployees', () => setAttempt((n) => n + 1)));
+    const fromCache = async (err: unknown) => {
       const cached = await loadEmployees();
       if (cancelled) return;
       if (cached) setEmployees(cached);
-      else setLoadError(fallback);
+      else fail(err);
     };
     if (isOffline || !hasDeviceToken()) {
-      void fromCache('Hors connexion : la liste des employés n’a pas encore été chargée sur cette tablette. Pointez avec le QR de votre téléphone.');
+      void fromCache(new ApiError('network', { detail: 'hors connexion, aucune liste gardée' }));
       return () => {
         cancelled = true;
       };
@@ -71,15 +76,16 @@ export function PinEntryScreen({ onDone }: Props) {
         void saveEmployees(list);
       })
       .catch((err) => {
-        if (err instanceof ApiError && err.status < 500) setLoadError(err.message);
-        else void fromCache('Liste des employés indisponible');
+        if (cancelled) return;
+        if (err instanceof ApiError && !err.retryable) fail(err);
+        else void fromCache(err);
       });
     return () => {
       cancelled = true;
     };
-    // Chargée une fois à l'ouverture de l'écran.
+    // Chargée une fois à l'ouverture de l'écran, puis à chaque « Réessayer ».
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (feedback) return;
@@ -112,7 +118,7 @@ export function PinEntryScreen({ onDone }: Props) {
     } else {
       // Mauvais PIN : on reste sur le clavier pour réessayer (comme un login),
       // le blocage après 5 essais est géré côté serveur.
-      setPinError(outcome.message);
+      setPinError(outcome.error);
       setPin('');
     }
   };
@@ -140,10 +146,8 @@ export function PinEntryScreen({ onDone }: Props) {
             time={feedback.time}
             style={styles.fill}
           />
-        ) : feedback.kind === 'queued' ? (
-          <ConfirmationOverlay kind="queued" name={feedback.name} time={feedback.time} pinUnchecked style={styles.fill} />
         ) : (
-          <ConfirmationOverlay kind="error" message={feedback.message} style={styles.fill} />
+          <ConfirmationOverlay kind="queued" name={feedback.name} time={feedback.time} pinUnchecked style={styles.fill} />
         )}
       </View>
     );
@@ -164,7 +168,7 @@ export function PinEntryScreen({ onDone }: Props) {
               {selected.firstName} {selected.lastName}
             </Text>
             <Text style={styles.helper}>Entrez votre code PIN à 4 chiffres.</Text>
-            {pinError ? <Text style={styles.error}>{pinError}</Text> : null}
+            <ErrorNotice error={pinError} />
           </View>
 
           <View style={styles.rightCol}>
@@ -198,7 +202,7 @@ export function PinEntryScreen({ onDone }: Props) {
 
         <View style={styles.listCol}>
           {loadError ? (
-            <Text style={styles.error}>{loadError}</Text>
+            <ErrorNotice error={loadError} />
           ) : !employees ? (
             <ActivityIndicator color={colors.primary} />
           ) : (
@@ -244,7 +248,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   helper: { fontFamily: fonts.medium, fontSize: typography.sizes.md, color: colors.textSecondary, lineHeight: 22 },
-  error: { fontSize: typography.sizes.md, color: colors.danger, fontFamily: fonts.semibold, marginTop: spacing.sm },
   search: {
     marginTop: spacing.md,
     backgroundColor: colors.surface,

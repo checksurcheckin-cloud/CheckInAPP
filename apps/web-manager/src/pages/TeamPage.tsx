@@ -12,6 +12,8 @@ import { Dialog } from '../components/Dialog';
 import { ContractDialog, contractLabel } from '../components/ContractDialog';
 import { ContractImportDialog } from '../components/ContractImportDialog';
 import { InviteUserDialog, type InvitePayload } from '../components/InviteUserDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 const NO_USERS: User[] = [];
 const NO_SITES: Site[] = [];
@@ -37,7 +39,7 @@ export function TeamPage() {
   const users = usersQuery.data ?? NO_USERS;
   const sites = scopeQuery.data?.sites ?? NO_SITES;
   const isLoading = usersQuery.isPending || scopeQuery.isPending;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   // Résultat de l'envoi d'une invitation (email parti ou non).
   const [notice, setNotice] = useState<{ kind: 'success' | 'warning'; text: string; link?: string } | null>(null);
   // Le message s'affiche en haut de la page : on l'amène à l'écran, le clic
@@ -125,7 +127,7 @@ export function TeamPage() {
           : { kind: 'warning', text: "L'email n'est pas parti. Réessayez dans un instant." },
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'envoi de l'invitation");
+      setError(failure(err, 'sendInvitation', () => resendInvitation(u)));
     } finally {
       setBusyUserId(null);
     }
@@ -151,7 +153,7 @@ export function TeamPage() {
         setNotice({ kind: 'success', text: `Lien d'invitation de ${who} (valable 7 jours) :`, link });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible de créer le lien d'invitation");
+      setError(failure(err, 'sendInvitation', () => copyInvitationLink(u)));
     } finally {
       setBusyUserId(null);
     }
@@ -159,9 +161,12 @@ export function TeamPage() {
 
   const changeRole = async (userId: string, newRole: UserRole) => {
     setBusyUserId(userId);
+    setError(null);
     try {
       await apiClient.updateUserRole(userId, newRole);
       await load();
+    } catch (err) {
+      setError(failure(err, 'updateUser', () => changeRole(userId, newRole)));
     } finally {
       setBusyUserId(null);
     }
@@ -171,9 +176,12 @@ export function TeamPage() {
   // attendant, un manager peut activer/désactiver un compte directement ici.
   const changeStatus = async (userId: string, newStatus: UserStatus) => {
     setBusyUserId(userId);
+    setError(null);
     try {
       await apiClient.updateUserStatus(userId, newStatus);
       await load();
+    } catch (err) {
+      setError(failure(err, 'updateUser', () => changeStatus(userId, newStatus)));
     } finally {
       setBusyUserId(null);
     }
@@ -181,9 +189,12 @@ export function TeamPage() {
 
   const regenerateBadge = async (userId: string) => {
     setBusyUserId(userId);
+    setError(null);
     try {
       await apiClient.regenerateBadge(userId);
       await load();
+    } catch (err) {
+      setError(failure(err, 'updateUser', () => regenerateBadge(userId)));
     } finally {
       setBusyUserId(null);
     }
@@ -195,11 +206,12 @@ export function TeamPage() {
       return;
     }
     setBusyUserId(userId);
+    setError(null);
     try {
       const { pin } = await apiClient.getUserPin(userId);
       setRevealedPins((prev) => ({ ...prev, [userId]: pin }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'PIN indisponible');
+      setError(failure(err, 'managePin', () => togglePin(userId)));
     } finally {
       setBusyUserId(null);
     }
@@ -210,11 +222,12 @@ export function TeamPage() {
   const regeneratePin = async (userId: string) => {
     setPinToRegenerate(null);
     setBusyUserId(userId);
+    setError(null);
     try {
       const { pin } = await apiClient.regenerateUserPin(userId);
       setRevealedPins((prev) => ({ ...prev, [userId]: pin }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Échec de la régénération du PIN');
+      setError(failure(err, 'managePin', () => regeneratePin(userId)));
     } finally {
       setBusyUserId(null);
     }
@@ -229,9 +242,12 @@ export function TeamPage() {
     value: 'inherit' | 'on' | 'off',
   ) => {
     setBusyUserId(userId);
+    setError(null);
     try {
       await apiClient.updateUserSettings(userId, { [key]: value === 'inherit' ? null : value === 'on' });
       await load();
+    } catch (err) {
+      setError(failure(err, 'updateUser', () => changeClockInSetting(userId, key, value)));
     } finally {
       setBusyUserId(null);
     }
@@ -241,9 +257,12 @@ export function TeamPage() {
   // visible sur tous les sites de la grille planning (décision #25).
   const changeSite = async (userId: string, value: string) => {
     setBusyUserId(userId);
+    setError(null);
     try {
       await apiClient.updateUserSettings(userId, { siteId: value || null });
       await load();
+    } catch (err) {
+      setError(failure(err, 'updateUser', () => changeSite(userId, value)));
     } finally {
       setBusyUserId(null);
     }
@@ -297,7 +316,7 @@ export function TeamPage() {
       </div>
 
       <div style={error || notice ? styles.messages : undefined}>
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} />
         {notice ? (
           <p ref={noticeRef} style={notice.kind === 'success' ? styles.noticeSuccess : styles.noticeWarning} role="status">
             {notice.text}
@@ -314,7 +333,7 @@ export function TeamPage() {
         ) : null}
       </div>
 
-      {isLoading ? (
+      {loadError('loadTeam', usersQuery, scopeQuery) ?? (isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : (
         <div style={styles.tableWrap}>
@@ -516,7 +535,7 @@ export function TeamPage() {
           </tbody>
         </table>
         </div>
-      )}
+      ))}
 
       <ContractDialog
         employee={contractTarget}
@@ -606,7 +625,6 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
     cursor: 'pointer',
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, marginTop: spacing.sm },
   inviteActions: {
     display: 'flex',
     flexDirection: 'column',

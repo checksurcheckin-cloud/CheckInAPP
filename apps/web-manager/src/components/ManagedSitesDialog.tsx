@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Site, User } from '@horaires/shared-types';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Props = {
   manager: User | null;
@@ -14,7 +16,7 @@ type Props = {
 export function ManagedSitesDialog({ manager, sites, onClose, onSave }: Props) {
   const [selected, setSelected] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   useEffect(() => {
     if (!manager) return;
@@ -34,7 +36,7 @@ export function ManagedSitesDialog({ manager, sites, onClose, onSave }: Props) {
       await onSave(manager.id, selected);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Échec de la mise à jour');
+      setError(failure(err, 'saveManagedSites'));
     } finally {
       setIsSaving(false);
     }
@@ -66,7 +68,7 @@ export function ManagedSitesDialog({ manager, sites, onClose, onSave }: Props) {
             : `${selected.length} magasin${selected.length > 1 ? 's' : ''} sur ${sites.length}.`}
         </p>
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={handleSave} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={onClose}>
@@ -143,7 +145,6 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
   },
   hint: { fontSize: typography.sizes.xs, color: colors.textSecondary, margin: 0 },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0 },
   actions: { display: 'flex', gap: spacing.sm, justifyContent: 'flex-end', marginTop: spacing.sm },
   secondaryButton: {
     padding: `${spacing.sm}px ${spacing.lg}px`,

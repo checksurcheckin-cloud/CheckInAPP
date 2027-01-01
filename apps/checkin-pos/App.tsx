@@ -10,6 +10,7 @@ import {
 } from '@expo-google-fonts/manrope';
 import { colors } from '@horaires/ui-tokens';
 import { DeviceAuthProvider, useDeviceAuth } from './src/services/DeviceAuthService';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DevicePairingScreen } from './src/screens/DevicePairingScreen';
 import { KioskHomeScreen } from './src/screens/KioskHomeScreen';
 import { PinEntryScreen } from './src/screens/PinEntryScreen';
@@ -47,12 +48,14 @@ export default function App() {
   }
 
   return (
-    <DeviceAuthProvider>
-      <OfflineQueueProvider>
-        <StatusBar style="auto" hidden />
-        <RootNavigator />
-      </OfflineQueueProvider>
-    </DeviceAuthProvider>
+    <ErrorBoundary>
+      <DeviceAuthProvider>
+        <OfflineQueueProvider>
+          <StatusBar style="auto" hidden />
+          <RootNavigator />
+        </OfflineQueueProvider>
+      </DeviceAuthProvider>
+    </ErrorBoundary>
   );
 }
 

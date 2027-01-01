@@ -7,6 +7,7 @@ import { clockingSites } from '../lib/siteScope';
 import { SiteSelect } from '../components/SiteSelect';
 import { PresenceDetailDialog } from '../components/PresenceDetailDialog';
 import { computeDayTotals, formatClockTime, formatDuration, formatElapsed, lastDeparture } from '../lib/presence';
+import { loadError } from '../components/ErrorNotice';
 
 const STATUS_STYLES: Record<PresenceStatus, { label: string; dot: string; live: boolean }> = {
   present: { label: 'En poste', dot: colors.success, live: true },
@@ -62,7 +63,8 @@ const NO_EMPLOYEES: PresentEmployee[] = [];
 export function PresenceLivePage() {
   // Seulement les magasins gérés (décision #36) où l'on pointe : ceux en
   // mode horaire n'ont pas de présence à suivre (décision #47).
-  const scopeData = useSiteScope().data;
+  const scopeQuery = useSiteScope();
+  const scopeData = scopeQuery.data;
   const sites = useMemo(() => (scopeData ? clockingSites(scopeData.managedSites) : NO_SITES), [scopeData]);
   const [selectedSiteId, setSelectedSiteId] = useState<string | null>(null);
   // Rechargée toutes les 30s et à chaque pointage (signal temps réel), sans
@@ -131,7 +133,7 @@ export function PresenceLivePage() {
         <SiteSelect sites={sites} value={selectedSiteId} onChange={setSelectedSiteId} />
       </div>
 
-      {scopeData && sites.length === 0 ? (
+      {loadError('loadPresence', scopeQuery, presenceQuery) ?? (scopeData && sites.length === 0 ? (
         <p style={styles.muted}>
           Aucun de vos magasins ne pointe : leurs prestations sont calculées depuis l’horaire publié (réglage des sites).
         </p>
@@ -208,7 +210,7 @@ export function PresenceLivePage() {
             })}
           </div>
         </>
-      )}
+      ))}
 
       <PresenceDetailDialog
         employee={selectedEmployee}

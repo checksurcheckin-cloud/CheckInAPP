@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { Shift, ShiftStatus, Site } from '@horaires/shared-types';
 import { toLocalInputValue } from '../lib/date';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Props = {
   shift: Shift | null;
@@ -34,7 +36,7 @@ export function EditShiftDialog({ shift, sites, onClose, onSave }: Props) {
   const [roleNeeded, setRoleNeeded] = useState('');
   const [status, setStatus] = useState<ShiftStatus>('draft');
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   useEffect(() => {
     if (!shift) return;
@@ -61,7 +63,7 @@ export function EditShiftDialog({ shift, sites, onClose, onSave }: Props) {
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Échec de la mise à jour');
+      setError(failure(err, 'saveShift'));
     } finally {
       setIsSaving(false);
     }
@@ -143,7 +145,7 @@ export function EditShiftDialog({ shift, sites, onClose, onSave }: Props) {
           </p>
         ) : null}
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={handleSave} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={onClose}>
@@ -219,7 +221,6 @@ const styles: Record<string, React.CSSProperties> = {
     transition: 'background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease',
   },
   assignedHint: { fontSize: typography.sizes.xs, color: colors.textSecondary, margin: 0 },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0 },
   actions: { display: 'flex', gap: spacing.sm, justifyContent: 'flex-end', marginTop: spacing.sm },
   secondaryButton: {
     padding: `${spacing.sm}px ${spacing.lg}px`,

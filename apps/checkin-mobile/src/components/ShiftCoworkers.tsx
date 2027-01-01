@@ -1,6 +1,8 @@
 import React from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Shift, ShiftCoworker } from '@horaires/shared-types';
+import { toUserMessage } from '@horaires/api-client';
+import { ErrorNotice } from './ErrorNotice';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -40,15 +42,15 @@ export function CoworkerAvatars({ coworkers }: { coworkers: ShiftCoworker[] }) {
 type SheetProps = {
   shift: Shift | null;
   siteName: string;
-  // undefined : pas encore reçus (chargement, ou échec si `isError`).
+  // undefined : pas encore reçus (chargement, ou échec si `error`).
   coworkers: ShiftCoworker[] | undefined;
-  isError: boolean;
+  error: unknown;
   onRetry: () => void;
   onClose: () => void;
 };
 
 // Détail d'un shift, ouvert en touchant sa carte : la liste des collègues.
-export function ShiftCoworkersSheet({ shift, siteName, coworkers, isError, onRetry, onClose }: SheetProps) {
+export function ShiftCoworkersSheet({ shift, siteName, coworkers, error, onRetry, onClose }: SheetProps) {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const count = coworkers ? uniquePeople(coworkers).length : 0;
@@ -96,13 +98,8 @@ export function ShiftCoworkersSheet({ shift, siteName, coworkers, isError, onRet
                 ))}
               </ScrollView>
             )
-          ) : isError ? (
-            <View>
-              <Text style={styles.secondary}>Impossible de charger vos collègues. Vérifiez votre connexion.</Text>
-              <Pressable style={withPressedFeedback(styles.linkButton)} onPress={onRetry} accessibilityRole="button">
-                <Text style={styles.linkText}>Réessayer</Text>
-              </Pressable>
-            </View>
+          ) : error ? (
+            <ErrorNotice error={{ ...toUserMessage(error, 'loadTeam'), retry: onRetry }} />
           ) : (
             <ActivityIndicator color={c.primary} />
           )}

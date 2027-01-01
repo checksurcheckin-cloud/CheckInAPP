@@ -2,6 +2,9 @@ import checkinLogo from '../assets/checkin-logo.svg';
 import React, { useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import { apiClient, useAuth } from '../services/AuthService';
+import { ApiError, toUserMessage } from '@horaires/api-client';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from '../components/ErrorNotice';
 
 // Fond « C géant » : le symbole du logo (mêmes tracés que checkin-mark.svg),
 // agrandi et débordant à gauche ; la carte est à droite. Taille et position
@@ -24,10 +27,10 @@ function LoginBackdrop() {
 }
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Mot de passe oublié : on demande l'adresse, l'API envoie un lien par
   // email (ou renvoie l'invitation d'un compte jamais activé).
@@ -41,7 +44,7 @@ export function LoginPage() {
       await apiClient.requestPasswordReset(email.trim());
       setMode('sent');
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'envoyer le lien");
+      setError(failure(err, 'passwordReset'));
     } finally {
       setIsSubmitting(false);
     }
@@ -59,7 +62,7 @@ export function LoginPage() {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur de connexion');
+      setError(failure(err, 'loginManager'));
     } finally {
       setIsSubmitting(false);
     }
@@ -92,7 +95,7 @@ export function LoginPage() {
                   autoFocus
                 />
               </label>
-              {error ? <p style={styles.error}>{error}</p> : null}
+              <ErrorNotice error={error} submit />
               <button className="btn btn-gradient" style={styles.button} type="submit" disabled={isSubmitting || !email.trim()}>
                 {isSubmitting ? 'Envoi…' : 'Recevoir le lien'}
               </button>
@@ -134,7 +137,7 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error ?? (sessionExpired ? toUserMessage(new ApiError('unauthorized'), 'sessionExpired') : null)} submit />
         <button
           className="btn btn-gradient"
           style={styles.button}
@@ -220,7 +223,6 @@ const styles: Record<string, React.CSSProperties> = {
     color: colors.textPrimary,
     fontSize: typography.sizes.md,
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0, textAlign: 'center' },
   // Bouton principal de la charte : hauteur 52, rayon md (12).
   button: {
     width: '100%',

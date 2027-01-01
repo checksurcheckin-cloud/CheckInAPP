@@ -23,6 +23,7 @@ import { SiteSelect } from '../components/SiteSelect';
 import { CONTRACT_LABELS } from '../components/ContractDialog';
 import { formatDurationLabel } from '../lib/date';
 import { ABSENCE_LABELS, absenceColors } from '../lib/absences';
+import { loadError } from '../components/ErrorNotice';
 
 const NO_SITES: Site[] = [];
 
@@ -87,16 +88,9 @@ export function DashboardPage() {
         />
       </div>
 
-      {query.isPending ? (
+      {loadError('loadDashboard', query) ?? (query.isPending ? (
         <p style={styles.muted}>Chargement…</p>
-      ) : !data ? (
-        <p style={styles.error}>
-          Impossible de charger le tableau de bord.{' '}
-          <button className="btn" style={styles.inlineLink} onClick={() => void query.refetch()}>
-            Réessayer
-          </button>
-        </p>
-      ) : data.sites.length === 0 ? (
+      ) : !data ? null : data.sites.length === 0 ? (
         <p style={styles.muted}>Aucun magasin pour l'instant.</p>
       ) : (
         <>
@@ -104,7 +98,7 @@ export function DashboardPage() {
           <ToHandleSection data={data} />
           <WeekSection data={data} />
         </>
-      )}
+      ))}
     </div>
   );
 }
@@ -540,7 +534,6 @@ const styles: Record<string, React.CSSProperties> = {
   deviceAlertTitle: { margin: 0, fontWeight: 700, color: colors.warning, fontSize: typography.sizes.sm },
   deviceAlertLine: { margin: `${spacing.xs}px 0 0`, color: colors.textPrimary, fontSize: typography.sizes.sm, fontWeight: 600 },
   deviceAlertHint: { margin: `${spacing.xs}px 0 0`, color: colors.textSecondary, fontSize: typography.sizes.xs },
-  error: { color: colors.danger, fontSize: typography.sizes.sm },
   inlineLink: { border: 'none', background: 'transparent', color: colors.primary, fontWeight: 600, cursor: 'pointer', padding: 0 },
   section: { marginBottom: spacing.xl },
   sectionHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },

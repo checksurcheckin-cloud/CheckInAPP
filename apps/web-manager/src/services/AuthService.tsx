@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { ApiClient, connectRealtime, type Socket } from '@horaires/api-client';
+import { ApiClient, ApiError, connectRealtime, type Socket } from '@horaires/api-client';
 import type { User } from '@horaires/shared-types';
 import { queryClient } from '../lib/queryClient';
 
@@ -22,6 +22,8 @@ export const apiClient = new ApiClient({
 interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
+  // Le serveur a refusé la session : l'écran de connexion l'explique.
+  sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   socket: Socket | null;
@@ -48,6 +50,7 @@ function clearSession() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [socket, setSocket] = useState<Socket | null>(null);
 
   // Connexion websocket dérivée de l'état d'auth : dès qu'un user est
@@ -71,7 +74,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    onUnauthorized = () => logout();
+    onUnauthorized = () => {
+      // Sans session en cours, un 401 est un mot de passe refusé.
+      if (currentAccessToken) setSessionExpired(true);
+      logout();
+    };
     return () => {
       onUnauthorized = null;
     };
@@ -94,15 +101,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // espace vide/cassé. La vraie protection reste côté backend (RolesGuard
     // sur chaque endpoint d'écriture), ceci n'est qu'un garde-fou côté UX.
     if (response.user.role === 'employee') {
-      throw new Error('Cet espace est réservé aux managers');
+      throw new ApiError('forbidden', { detail: 'rôle employee sur web-manager' });
     }
     queryClient.clear();
     persistSession(response.accessToken, response.refreshToken, response.user);
+    setSessionExpired(false);
     setUser(response.user);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, socket }}>
+    <AuthContext.Provider value={{ user, isLoading, sessionExpired, login, logout, socket }}>
       {children}
     </AuthContext.Provider>
   );

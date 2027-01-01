@@ -7,7 +7,7 @@ import React, {
   useRef,
 } from 'react';
 import * as SecureStore from 'expo-secure-store';
-import { ApiClient, ApiError } from '@horaires/api-client';
+import { ApiClient, ApiError, isNetworkError } from '@horaires/api-client';
 import { clearEmployees } from '../lib/employeeCache';
 
 const DEVICE_ID_KEY = 'horaires_pos_device_id';
@@ -183,7 +183,7 @@ export function DeviceAuthProvider({ children }: { children: React.ReactNode }) 
     if (!session) return;
     const interval = setInterval(() => {
       apiClient.pingDevice().catch((err) => {
-        if (!(err instanceof ApiError)) setIsOffline(true);
+        if (isNetworkError(err)) setIsOffline(true);
       });
     }, HEARTBEAT_INTERVAL_MS);
     return () => clearInterval(interval);

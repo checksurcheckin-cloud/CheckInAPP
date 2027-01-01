@@ -9,6 +9,8 @@ import { queryKeys, useSiteDevices, useSiteScope } from '../lib/queries';
 import { canManageSite } from '../lib/siteScope';
 import { SiteSelect } from '../components/SiteSelect';
 import { Dialog } from '../components/Dialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 // « En ligne » = activité dans les 10 dernières minutes (même règle que la
 // console plateforme, décision #41).
@@ -47,7 +49,7 @@ export function DevicesPage() {
   const [newSiteId, setNewSiteId] = useState('');
   const [rotateTarget, setRotateTarget] = useState<SiteDevice | null>(null);
   const [pairing, setPairing] = useState<SiteDeviceWithSecret | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [busy, setBusy] = useState(false);
   const now = Date.now();
 
@@ -78,7 +80,7 @@ export function DevicesPage() {
       setPairing(device);
       await queryClient.invalidateQueries({ queryKey: queryKeys.siteDevices });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "La tablette n'a pas pu être ajoutée.");
+      setError(failure(err, 'saveDevice'));
     } finally {
       setBusy(false);
     }
@@ -94,7 +96,7 @@ export function DevicesPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.siteDevices });
     } catch (err) {
       setRotateTarget(null);
-      setError(err instanceof Error ? err.message : "Le code n'a pas pu être changé.");
+      setError(failure(err, 'saveDevice'));
     } finally {
       setBusy(false);
     }
@@ -117,9 +119,9 @@ export function DevicesPage() {
         </div>
       </div>
 
-      {error && !adding ? <p style={styles.error}>{error}</p> : null}
+      {adding ? null : <ErrorNotice error={error} />}
 
-      {devicesQuery.isPending ? (
+      {loadError('loadDevices', devicesQuery) ?? (devicesQuery.isPending ? (
         <p style={styles.muted}>Chargement…</p>
       ) : sorted.length === 0 ? (
         <div style={styles.empty}>
@@ -178,7 +180,7 @@ export function DevicesPage() {
             })}
           </tbody>
         </table>
-      )}
+      ))}
 
       <Dialog
         open={adding}
@@ -204,7 +206,7 @@ export function DevicesPage() {
             <span style={styles.label}>Magasin</span>
             <SiteSelect sites={managedSites} value={newSiteId} onChange={setNewSiteId} />
           </label>
-          {error ? <p style={styles.error}>{error}</p> : null}
+          <ErrorNotice error={error} onRetry={create} />
         </div>
       </Dialog>
 
@@ -351,7 +353,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   emptyTitle: { fontSize: typography.sizes.lg, fontWeight: 700, color: colors.textPrimary, margin: 0 },
   muted: { fontSize: typography.sizes.sm, color: colors.textSecondary, margin: 0 },
-  error: { fontSize: typography.sizes.sm, color: colors.danger, margin: 0, marginBottom: spacing.sm },
   form: { display: 'flex', flexDirection: 'column', gap: spacing.sm, marginTop: spacing.md, textAlign: 'left' },
   field: { display: 'flex', flexDirection: 'column', gap: spacing.xs },
   label: { fontSize: typography.sizes.sm, fontWeight: 500, color: colors.textSecondary },

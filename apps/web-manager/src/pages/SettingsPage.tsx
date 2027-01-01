@@ -6,6 +6,8 @@ import type { PlanningMode } from '@horaires/shared-types';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useCompany, useJointCommittees } from '../lib/queries';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 export function SettingsPage() {
   const { user } = useAuth();
@@ -16,7 +18,7 @@ export function SettingsPage() {
   const company = companyQuery.data ?? null;
   const isLoading = companyQuery.isPending;
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
@@ -64,7 +66,7 @@ export function SettingsPage() {
       setDraft(null);
       setSavedAt(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveSettings'));
     } finally {
       setIsSaving(false);
     }
@@ -95,7 +97,7 @@ export function SettingsPage() {
     <div>
       <h1 style={styles.title}>Réglages</h1>
 
-      {isLoading ? (
+      {loadError('loadSettings', companyQuery) ?? (isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : company && current ? (
         <>
@@ -211,7 +213,7 @@ export function SettingsPage() {
           <div style={styles.saveBar}>
             <span style={styles.saveStatus}>
               {error ? (
-                <span style={{ color: colors.danger }}>{error}</span>
+                <ErrorNotice error={error} onRetry={save} />
               ) : isDirty ? (
                 `${changes.length} modification${changes.length > 1 ? 's' : ''} non enregistrée${changes.length > 1 ? 's' : ''}`
               ) : savedAt ? (
@@ -237,9 +239,7 @@ export function SettingsPage() {
           </div>
         ) : null}
         </>
-      ) : (
-        <p style={styles.muted}>Impossible de charger les réglages de l'entreprise.</p>
-      )}
+      ) : null)}
     </div>
   );
 }
@@ -416,5 +416,4 @@ const styles: Record<string, React.CSSProperties> = {
   note: { fontSize: typography.sizes.xs, color: colors.warning, margin: `${spacing.xs}px 0 0` },
   status: { fontSize: typography.sizes.sm, color: colors.textSecondary, marginTop: spacing.md, marginBottom: 0 },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, marginTop: spacing.sm },
 };

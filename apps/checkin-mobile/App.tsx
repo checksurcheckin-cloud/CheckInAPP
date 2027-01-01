@@ -31,6 +31,7 @@ import { queryClient, persistOptions } from './src/lib/queryClient';
 import { useRealtimeInvalidation } from './src/lib/queries';
 
 // Écrans partagés (staff + manager)
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { ClockInScreen } from './src/screens/ClockInScreen';
 import { AvailabilitiesScreen } from './src/screens/AvailabilitiesScreen';
@@ -77,6 +78,7 @@ export default function App() {
   return (
     // Le cache sauvegardé sur le téléphone est relu au lancement : le
     // planning s'affiche même sans réseau (voir lib/queryClient.ts).
+    <ErrorBoundary>
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <AuthProvider>
         <NavigationContainer ref={navigationRef} theme={navigationTheme}>
@@ -85,6 +87,7 @@ export default function App() {
         </NavigationContainer>
       </AuthProvider>
     </PersistQueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

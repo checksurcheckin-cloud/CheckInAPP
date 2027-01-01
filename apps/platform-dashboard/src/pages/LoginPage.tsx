@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
+import { ApiError } from '@horaires/api-client';
+import { ErrorNotice } from '../components/ErrorNotice';
 import { useAuth } from '../lib/auth';
+import { logError } from '../lib/errors';
 
 // Pas d'inscription : les comptes sont créés par script
 // (pnpm --filter @horaires/backend create:platform-admin).
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -17,7 +20,8 @@ export function LoginPage() {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connexion impossible');
+      logError(err, 'login');
+      setError(err);
     } finally {
       setIsSubmitting(false);
     }
@@ -43,7 +47,11 @@ export function LoginPage() {
             required
           />
         </label>
-        {error ? <p className="error">{error}</p> : null}
+        {error || !sessionExpired ? (
+          <ErrorNotice error={error} context="login" />
+        ) : (
+          <ErrorNotice error={new ApiError('unauthorized')} context="sessionExpired" />
+        )}
         <button className="btn btn-primary btn-block" disabled={isSubmitting}>
           {isSubmitting ? 'Connexion…' : 'Se connecter'}
         </button>

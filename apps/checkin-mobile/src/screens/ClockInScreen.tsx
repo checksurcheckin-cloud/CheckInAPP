@@ -7,7 +7,9 @@ import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { BrandLogo } from '../components/BrandLogo';
 import type { TimeEntry, TimeEntryType } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
-import { ConfirmationBanner } from '../components/ConfirmationBanner';
+import { ConfirmationBanner, type Banner } from '../components/ConfirmationBanner';
+import { failure } from '../lib/errors';
+import type { ErrorContext } from '@horaires/api-client';
 import { PersonalQrCode } from '../components/PersonalQrCode';
 import { PinFallbackNotice } from '../components/PinFallbackNotice';
 import { withPressedFeedback } from '../lib/pressedStyle';
@@ -49,7 +51,7 @@ export function ClockInScreen() {
   const gpsOpen = gpsEnabled && (!qrEnabled || showOtherMethods);
   const [showPinFallback, setShowPinFallback] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -73,12 +75,16 @@ export function ClockInScreen() {
     if (!selectedType) return;
     setIsSubmitting(true);
     setBanner(null);
+    // Ce qui échoue change le conseil donné : la position, ou le pointage.
+    let step: ErrorContext = 'locationUnavailable';
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        throw new Error('Autorisation de localisation refusée');
+        step = 'locationDenied';
+        throw new Error('permission de position refusée');
       }
       const position = await Location.getCurrentPositionAsync({});
+      step = 'clockIn';
       // Pas de choix de site : le backend le déduit (dernier pointage, shift
       // en cours, site de rattachement, puis site le plus proche).
       const entry: TimeEntry = await apiClient.clockInWithGps(
@@ -90,7 +96,7 @@ export function ClockInScreen() {
       setLastEntry(entry);
       setSelectedType(null);
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec du pointage' });
+      setBanner({ kind: 'error', ...failure(err, step) });
     } finally {
       setIsSubmitting(false);
     }
@@ -162,7 +168,7 @@ export function ClockInScreen() {
         </Pressable>
       )}
 
-      {banner ? <ConfirmationBanner kind={banner.kind} message={banner.message} onHide={() => setBanner(null)} /> : null}
+      {banner ? <ConfirmationBanner banner={banner.kind === 'error' && banner.canRetry ? { ...banner, retry: submit } : banner} onHide={() => setBanner(null)} /> : null}
 
       {gpsEnabled && qrEnabled ? (
         <Pressable onPress={() => setShowOtherMethods((v) => !v)} style={styles.otherMethodsToggle} accessibilityRole="button">

@@ -1,10 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
-import { ApiError } from '@horaires/api-client';
+import { ApiError, isNetworkError, type UserMessage } from '@horaires/api-client';
 import type { DeviceTimeEntryResult, OfflineTimeEntryPayload } from '@horaires/shared-types';
 import { apiClient, hasDeviceToken, useDeviceAuth } from './DeviceAuthService';
 import { newClientEntryId } from '../lib/clientId';
+import { failure } from '../lib/errors';
 import { employeeName, saveEmployees } from '../lib/employeeCache';
 
 // File d'attente hors connexion de la tablette (décision #53).
@@ -41,7 +42,7 @@ export type ClockRequest = { method: 'qr'; payload: string } | { method: 'pin'; 
 export type ClockOutcome =
   | { kind: 'clock'; result: DeviceTimeEntryResult }
   | { kind: 'queued'; name: string | null; capturedAt: string; pinUnchecked: boolean }
-  | { kind: 'error'; message: string };
+  | { kind: 'error'; error: UserMessage };
 
 interface OfflineQueueValue {
   pending: number;
@@ -51,10 +52,11 @@ interface OfflineQueueValue {
 const OfflineQueueContext = createContext<OfflineQueueValue | undefined>(undefined);
 
 // 401 du garde de la tablette (jeton expiré, ou code d'appairage changé) —
-// pas un refus du pointage lui-même (« PIN incorrect », « Code expiré »…).
+// pas un refus du pointage lui-même (« PIN incorrect », « Code expiré »…). Le
+// texte du serveur sert ici à les distinguer, jamais à l'affichage.
 const DEVICE_TOKEN_MESSAGES = new Set(['Unauthorized', 'Terminal à ré-appairer']);
 function isDeviceTokenRejection(err: ApiError): boolean {
-  return err.status === 401 && DEVICE_TOKEN_MESSAGES.has(err.message);
+  return err.status === 401 && DEVICE_TOKEN_MESSAGES.has(err.serverMessage ?? '');
 }
 
 function qrUserId(payload: string): string | undefined {
@@ -127,13 +129,13 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
           await apiClient.syncOfflineTimeEntry(body);
           await removeEntry(entry.clientEntryId);
         } catch (err) {
-          if (!(err instanceof ApiError)) {
+          if (!(err instanceof ApiError) || isNetworkError(err)) {
             reportNetworkFailure();
             return;
           }
           // Jeton refusé (la tablette se ré-authentifie), trop de requêtes ou
           // panne serveur : on réessaiera plus tard.
-          if (err.status === 401 || err.status === 429 || err.status >= 500) return;
+          if (err.kind === 'unauthorized' || err.retryable) return;
           // Pointage malformé : il ne passera jamais, inutile de bloquer la file.
           await removeEntry(entry.clientEntryId);
         }
@@ -188,7 +190,7 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
   );
 
   // Pointage depuis la tablette : en direct si possible, sinon en file.
-  const clockIn = useCallback(
+  const attempt = useCallback(
     async (request: ClockRequest): Promise<ClockOutcome> => {
       const clientEntryId = newClientEntryId();
       const capturedAt = new Date().toISOString();
@@ -207,14 +209,14 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
             : await apiClient.clockInWithPin(request.userId, request.pin, clientEntryId);
         return { kind: 'clock', result };
       } catch (err) {
-        if (err instanceof ApiError) {
+        if (err instanceof ApiError && !isNetworkError(err)) {
           // Jeton de la tablette refusé : le serveur n'a pas jugé le pointage,
           // il part en file le temps de la ré-authentification.
           if (isDeviceTokenRejection(err)) {
             return enqueue(request, clientEntryId, capturedAt);
           }
-          if (err.status >= 500) return enqueue(request, clientEntryId, capturedAt);
-          return { kind: 'error', message: err.message };
+          if (err.kind === 'server') return enqueue(request, clientEntryId, capturedAt);
+          return { kind: 'error', error: failure(err, request.method === 'qr' ? 'clockInQr' : 'clockInPin') };
         }
         // Pas de réponse : peut-être enregistré quand même — le même
         // identifiant évite le doublon au renvoi.
@@ -223,6 +225,17 @@ export function OfflineQueueProvider({ children }: { children: React.ReactNode }
       }
     },
     [isOffline, flush, enqueue, reportNetworkFailure],
+  );
+
+  // La tablette ne reste jamais bloquée sur un échec imprévu (ex. PIN
+  // impossible à garder dans le trousseau).
+  const clockIn = useCallback(
+    (request: ClockRequest): Promise<ClockOutcome> =>
+      attempt(request).catch((err) => ({
+        kind: 'error',
+        error: failure(err, request.method === 'qr' ? 'clockInQr' : 'clockInPin'),
+      })),
+    [attempt],
   );
 
   return <OfflineQueueContext.Provider value={{ pending, clockIn }}>{children}</OfflineQueueContext.Provider>;

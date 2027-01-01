@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { apiClient, useAuth } from '../services/AuthService';
+import { ApiError, toUserMessage } from '@horaires/api-client';
 import { BrandLogo } from '../components/BrandLogo';
+import { ErrorNotice } from '../components/ErrorNotice';
+import { failure, type Failure } from '../lib/errors';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
 
 export function LoginScreen() {
-  const { login } = useAuth();
+  const { login, sessionExpired } = useAuth();
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [focused, setFocused] = useState<'email' | 'password' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const disabled = isSubmitting || !email || !password;
   // Mot de passe oublié : l'API envoie un lien par email (ou renvoie
@@ -26,7 +29,7 @@ export function LoginScreen() {
       await apiClient.requestPasswordReset(email.trim());
       setMode('sent');
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'envoyer le lien. Vérifiez votre connexion.");
+      setError(failure(err, 'passwordReset'));
     } finally {
       setIsSubmitting(false);
     }
@@ -70,7 +73,7 @@ export function LoginScreen() {
             <Text style={styles.intro}>Indiquez votre email : vous recevrez un lien pour choisir un nouveau mot de passe.</Text>
             <Text style={styles.label}>Email</Text>
             {emailInput}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <ErrorNotice error={error && { ...error, retry: handleForgot }} />
             <Pressable
               style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, forgotDisabled && styles.buttonDisabled]}
               onPress={handleForgot}
@@ -94,7 +97,7 @@ export function LoginScreen() {
     try {
       await login(email.trim(), password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connexion impossible. Vérifiez votre email et votre mot de passe.');
+      setError(failure(err, 'login'));
     } finally {
       setIsSubmitting(false);
     }
@@ -121,7 +124,7 @@ export function LoginScreen() {
         onBlur={() => setFocused(null)}
       />
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ErrorNotice error={error ? { ...error, retry: handleSubmit } : (sessionExpired ? toUserMessage(new ApiError('unauthorized'), 'sessionExpired') : null)} />
 
       <Pressable
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, disabled && styles.buttonDisabled]}
@@ -156,7 +159,6 @@ const makeStyles = ({ colors: c, typography, spacing, radius, sizes, opacity, fo
       backgroundColor: c.background,
     },
     inputFocused: { borderWidth: 2, borderColor: c.primary, paddingHorizontal: spacing.md - 1 },
-    error: { ...typography.small, color: c.danger.fg, marginBottom: spacing.lg },
     button: {
       height: sizes.button,
       borderRadius: radius.md,

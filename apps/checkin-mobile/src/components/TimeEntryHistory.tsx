@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ChevronLeft, ChevronRight, Coffee, LogIn, LogOut, Play, type LucideIcon } from 'lucide-react-native';
 import type { TimeEntrySource, TimeEntryType } from '@horaires/shared-types';
+import { loadError } from './ErrorNotice';
 import { useMyTimeEntries } from '../lib/queries';
 import { buildHistory, formatWorked } from '../lib/timeEntryHistory';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
@@ -75,11 +76,7 @@ export function TimeEntryHistory({ userId }: { userId: string | undefined }) {
       </View>
 
       {query.data === undefined ? (
-        query.isError ? (
-          <Text style={styles.empty}>Impossible de charger vos pointages.</Text>
-        ) : (
-          <ActivityIndicator style={styles.loader} color={c.primary} />
-        )
+        (loadError('loadTimeEntries', query) ?? <ActivityIndicator style={styles.loader} color={c.primary} />)
       ) : days.length === 0 ? (
         <Text style={styles.empty}>Aucun pointage ce mois-ci.</Text>
       ) : (

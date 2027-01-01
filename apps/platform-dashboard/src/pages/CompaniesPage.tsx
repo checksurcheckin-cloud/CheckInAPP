@@ -14,7 +14,7 @@ export function CompaniesPage() {
   const navigate = useNavigate();
   const { admin } = useAuth();
   const canCreate = admin?.role === 'owner' || admin?.role === 'admin';
-  const { data, isPending, error } = useQuery({ queryKey: ['companies'], queryFn: api.companies });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['companies'], queryFn: api.companies });
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('');
 
@@ -55,7 +55,7 @@ export function CompaniesPage() {
           ))}
         </select>
       </div>
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? (
         <div className="card table-card">
           <table>

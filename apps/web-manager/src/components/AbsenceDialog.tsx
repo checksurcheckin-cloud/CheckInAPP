@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import type { Absence, AbsenceType, CreateAbsencePayload, User } from '@horaires/shared-types';
 import { ABSENCE_LABELS, ABSENCE_TYPES, NEEDS_CERTIFICATE, absenceEnd, absenceStart, dateKey } from '../lib/absences';
 import { dialogStyles as styles } from './ContractDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Props = {
   open: boolean;
@@ -24,7 +26,7 @@ export function AbsenceDialog({ open, absence, employees, onClose, onSave }: Pro
   const [note, setNote] = useState('');
   const [certificateReceived, setCertificateReceived] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -61,7 +63,7 @@ export function AbsenceDialog({ open, absence, employees, onClose, onSave }: Pro
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveAbsence'));
     } finally {
       setIsSaving(false);
     }
@@ -132,7 +134,7 @@ export function AbsenceDialog({ open, absence, employees, onClose, onSave }: Pro
           <input style={styles.input} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
         </label>
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={save} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={onClose}>

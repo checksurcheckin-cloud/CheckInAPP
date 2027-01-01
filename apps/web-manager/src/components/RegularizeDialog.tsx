@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import type { AbsenceType, WorkEntryAnomaly } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { ABSENCE_LABELS, ABSENCE_TYPES } from '../lib/absences';
 import { dialogStyles as s } from './ContractDialog';
 import { colors } from '@horaires/ui-tokens';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Choice = 'worked' | 'absent' | 'unjustified';
 
@@ -33,7 +34,7 @@ export function RegularizeDialog({
   const [clockOut, setClockOut] = useState(anomaly.plannedEnd ?? '17:00');
   const [absenceType, setAbsenceType] = useState<AbsenceType>('sick');
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [saving, setSaving] = useState(false);
   const plannedHours = anomaly.plannedMinutes ? Math.round((anomaly.plannedMinutes / 60) * 100) / 100 : 0;
 
@@ -67,7 +68,7 @@ export function RegularizeDialog({
       }
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Régularisation impossible');
+      setError(failure(err, 'regularize'));
     } finally {
       setSaving(false);
     }
@@ -150,7 +151,7 @@ export function RegularizeDialog({
           <span style={s.hint}>Tracé avec votre nom. Le pointage d'origine n'est jamais modifié.</span>
         </label>
 
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={save} />
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>
             Annuler

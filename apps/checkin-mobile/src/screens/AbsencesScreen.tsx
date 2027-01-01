@@ -14,7 +14,8 @@ import { ChevronLeft, Plus } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import DateTimePickerModal from 'react-native-modal-datetime-picker';
 import type { Absence, AbsenceStatus, AbsenceType } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
+import { loadError } from '../components/ErrorNotice';
+import { alertFailure, failure } from '../lib/errors';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useManualRefresh, useMyAbsences, useRefreshOnFocus } from '../lib/queries';
 import { useQueryClient } from '@tanstack/react-query';
@@ -114,9 +115,18 @@ export function AbsencesScreen() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.myAbsences });
       Alert.alert('Demande envoyée', 'Votre manager va la traiter. Vous serez prévenu de sa décision.');
     } catch (err) {
-      Alert.alert('Demande impossible', err instanceof ApiError ? err.message : "La demande n'a pas pu être envoyée.");
+      alertFailure(failure(err, 'saveAbsence', submit));
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const confirmCancel = async (absence: Absence) => {
+    try {
+      await apiClient.cancelAbsence(absence.id);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myAbsences });
+    } catch (err) {
+      alertFailure(failure(err, 'cancelAbsence', () => confirmCancel(absence)));
     }
   };
 
@@ -126,14 +136,7 @@ export function AbsencesScreen() {
       {
         text: 'Annuler la demande',
         style: 'destructive',
-        onPress: async () => {
-          try {
-            await apiClient.cancelAbsence(absence.id);
-            await queryClient.invalidateQueries({ queryKey: queryKeys.myAbsences });
-          } catch (err) {
-            Alert.alert('Impossible', err instanceof ApiError ? err.message : "La demande n'a pas pu être annulée.");
-          }
-        },
+        onPress: () => void confirmCancel(absence),
       },
     ]);
   };
@@ -252,7 +255,7 @@ export function AbsencesScreen() {
           </View>
         )}
 
-        {absencesQuery.isPending ? (
+        {loadError('loadAbsences', absencesQuery) ?? (absencesQuery.isPending ? (
           <ActivityIndicator style={styles.loader} color={c.primary} />
         ) : (
           <>
@@ -269,7 +272,7 @@ export function AbsencesScreen() {
               </>
             ) : null}
           </>
-        )}
+        ))}
       </ScrollView>
 
       <DateTimePickerModal

@@ -9,12 +9,12 @@ import { PageHeader, QueryState, StatCard, StatusBadge } from '../components/ui'
 const STATUS_ORDER: (SubscriptionStatus | 'none')[] = ['active', 'trialing', 'past_due', 'suspended', 'canceled', 'none'];
 
 export function OverviewPage() {
-  const { data, isPending, error } = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 60_000 });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['overview'], queryFn: api.overview, refetchInterval: 60_000 });
 
   return (
     <div>
       <PageHeader title="Vue d'ensemble" subtitle="Toutes les entreprises clientes" />
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? (
         <>
           <div className="stats">

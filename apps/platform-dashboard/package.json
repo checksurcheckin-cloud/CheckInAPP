@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@horaires/api-client": "workspace:*",
     "@horaires/ui-tokens": "workspace:*",
     "@tanstack/react-query": "^5.107.1",
     "lucide-react": "^0.469.0",

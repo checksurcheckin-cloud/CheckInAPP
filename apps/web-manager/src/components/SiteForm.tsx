@@ -4,6 +4,8 @@ import { colors, spacing, radius, typography, shadows } from '@horaires/ui-token
 import type { GeocodeCandidate, Site, WorkSource } from '@horaires/shared-types';
 import { apiClient } from '../services/AuthService';
 import { useJointCommittees } from '../lib/queries';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type FormState = {
   name: string;
@@ -48,7 +50,7 @@ export function SiteForm({ site, isAdmin, onSaved, onCancel, title, submitLabel,
   const [candidates, setCandidates] = useState<GeocodeCandidate[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   // Cherche l'adresse tapée via le géocodage (Nominatim) plutôt que de faire
   // saisir des coordonnées GPS brutes au manager.
@@ -63,7 +65,7 @@ export function SiteForm({ site, isAdmin, onSaved, onCancel, title, submitLabel,
         setError("Aucune adresse trouvée — vous pouvez tout de même enregistrer le site sans coordonnées.");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de la recherche d'adresse");
+      setError(failure(err, 'searchAddress', searchAddress));
     } finally {
       setIsSearching(false);
     }
@@ -97,7 +99,7 @@ export function SiteForm({ site, isAdmin, onSaved, onCancel, title, submitLabel,
       const saved = site ? await apiClient.updateSite(site.id, payload) : await apiClient.createSite(payload);
       await onSaved(saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveSite'));
     } finally {
       setIsSaving(false);
     }
@@ -121,7 +123,10 @@ export function SiteForm({ site, isAdmin, onSaved, onCancel, title, submitLabel,
           style={{ ...styles.input, flex: 1 }}
           placeholder="Adresse (ex: Rue de la Loi 16, 1000 Bruxelles)"
           value={form.address}
-          onChange={(e) => setForm((prev) => ({ ...prev, address: e.target.value, geoLat: '', geoLng: '' }))}
+          onChange={(e) => {
+              setError(null);
+              setForm((prev) => ({ ...prev, address: e.target.value, geoLat: '', geoLng: '' }));
+            }}
         />
         <button
           type="button"
@@ -202,7 +207,7 @@ export function SiteForm({ site, isAdmin, onSaved, onCancel, title, submitLabel,
         </>
       ) : null}
 
-      {error ? <p style={styles.error}>{error}</p> : null}
+      <ErrorNotice error={error} submit />
 
       <div style={styles.formActions}>
         <button className="btn btn-gradient" style={styles.submitButton} type="submit" disabled={isSaving || !form.name.trim()}>
@@ -274,7 +279,6 @@ const styles: Record<string, React.CSSProperties> = {
   },
   coordsHint: { display: 'flex', alignItems: 'center', gap: spacing.xs, fontSize: typography.sizes.xs, color: colors.success, margin: 0, marginBottom: spacing.sm },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, marginBottom: spacing.sm },
   formActions: { display: 'flex', gap: spacing.sm },
   submitButton: {
     display: 'flex',

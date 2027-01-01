@@ -10,7 +10,6 @@ import type {
   WorkEntryAnomaly,
   WorkEntryAnomalyKind,
 } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, useSiteScope, useUsers } from '../lib/queries';
 import { useAuth } from '../services/AuthService';
@@ -19,6 +18,9 @@ import { dialogStyles } from '../components/ContractDialog';
 import { PayrollExportDialog } from '../components/PayrollExportDialog';
 import { RegularizeDialog } from '../components/RegularizeDialog';
 import { TimeEntriesDialog } from '../components/TimeEntriesDialog';
+import { type ErrorContext } from '@horaires/api-client';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 const NO_ENTRIES: WorkEntry[] = [];
 const NO_ANOMALIES: WorkEntryAnomaly[] = [];
@@ -76,7 +78,7 @@ export function PrestationsPage() {
   const anomalies = anomaliesQuery.data ?? NO_ANOMALIES;
 
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [busy, setBusy] = useState(false);
   const [entryDialog, setEntryDialog] = useState<{ entry: WorkEntry | null; userId?: string; date?: string } | null>(null);
   const [commentDialog, setCommentDialog] = useState<
@@ -115,7 +117,7 @@ export function PrestationsPage() {
   const computeLabel =
     shownSources.size > 1 ? 'Calculer les prestations' : shownSources.has('schedule') ? 'Calculer depuis l’horaire' : 'Calculer depuis le pointage';
 
-  const run = async (action: () => Promise<unknown>, fallback: string, success?: string) => {
+  const run = async (action: () => Promise<unknown>, context: ErrorContext, success?: string) => {
     setError(null);
     setNotice(null);
     setBusy(true);
@@ -124,7 +126,7 @@ export function PrestationsPage() {
       if (success) setNotice(success);
       await refresh();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
+      setError(failure(err, context, () => run(action, context, success)));
     } finally {
       setBusy(false);
     }
@@ -141,7 +143,7 @@ export function PrestationsPage() {
       if (r.skippedSites.length > 0) {
         setNotice((n) => `${n ?? ''} Mois clôturé, non recalculé : ${r.skippedSites.join(', ')}.`.trim());
       }
-    }, 'Le calcul a échoué');
+    }, 'computeWorkEntries');
 
   const visible = entries.filter((e) => showDismissed || e.status !== 'dismissed');
   // Une anomalie marquée traitée n'est plus « à vérifier » : rangée à part.
@@ -273,7 +275,7 @@ export function PrestationsPage() {
             style={styles.validateButton}
             disabled={busy}
             onClick={() =>
-              void run(() => apiClient.validateWorkEntries(drafts.map((e) => e.id)), 'Validation impossible', `${drafts.length} prestation(s) validée(s).`)
+              void run(() => apiClient.validateWorkEntries(drafts.map((e) => e.id)), 'saveWorkEntry', `${drafts.length} prestation(s) validée(s).`)
             }
           >
             <Check size={15} /> Valider tous les brouillons ({drafts.length})
@@ -291,14 +293,14 @@ export function PrestationsPage() {
           onReview={() =>
             void run(
               () => apiClient.reviewPayPeriod(month, p.siteId),
-              'Action impossible',
+              'closePeriod',
               `${p.siteName} : période mise en revue, terminez les validations avant la clôture.`,
             )
           }
           onClose={() =>
             void run(
               () => apiClient.closePayPeriod(month, p.siteId),
-              'Clôture impossible',
+              'closePeriod',
               `${p.siteName} : mois clôturé, plus aucune prestation de ce magasin ne peut être modifiée pour ce mois.`,
             )
           }
@@ -310,13 +312,13 @@ export function PrestationsPage() {
               setNotice(
                 `${p.siteName} : ${r.created} ligne(s) ajoutée(s), ${r.updated} mise(s) à jour, ${r.removed} retirée(s). Vérifiez-les puis validez-les.`,
               );
-            }, 'Le calcul a échoué')
+            }, 'computeWorkEntries')
           }
         />
       ))}
 
       {notice ? <p style={styles.notice}>{notice}</p> : null}
-      {error ? <p style={styles.error}>{error}</p> : null}
+      <ErrorNotice error={error} />
 
       {openAnomalies.length > 0 ? (
         <section style={styles.anomalies}>
@@ -336,7 +338,7 @@ export function PrestationsPage() {
         </div>
       ) : null}
 
-      {entriesQuery.isPending ? (
+      {loadError('loadWorkEntries', entriesQuery, codesQuery, anomaliesQuery, periodsQuery) ?? (entriesQuery.isPending ? (
         <p style={styles.muted}>Chargement…</p>
       ) : byEmployee.length === 0 ? (
         <p style={styles.muted}>
@@ -362,7 +364,7 @@ export function PrestationsPage() {
                     className="btn"
                     style={styles.linkButton}
                     disabled={busy}
-                    onClick={() => void run(() => apiClient.validateWorkEntries(groupDrafts.map((e) => e.id)), 'Validation impossible')}
+                    onClick={() => void run(() => apiClient.validateWorkEntries(groupDrafts.map((e) => e.id)), 'saveWorkEntry')}
                   >
                     {groupDrafts.length > 1 ? `Valider ses ${groupDrafts.length} brouillons` : 'Valider son brouillon'}
                   </button>
@@ -412,7 +414,7 @@ export function PrestationsPage() {
                           ) : null}
                           {lockedFor(e.siteId) ? null : e.status === 'draft' ? (
                             <>
-                              <IconButton title="Valider" onClick={() => void run(() => apiClient.validateWorkEntries([e.id]), 'Validation impossible')}>
+                              <IconButton title="Valider" onClick={() => void run(() => apiClient.validateWorkEntries([e.id]), 'saveWorkEntry')}>
                                 <Check size={14} />
                               </IconButton>
                               <IconButton title="Corriger" onClick={() => setEntryDialog({ entry: e })}>
@@ -439,7 +441,7 @@ export function PrestationsPage() {
             </section>
           );
         })
-      )}
+      ))}
 
       {entryDialog ? (
         <EntryDialog
@@ -722,7 +724,7 @@ function EntryDialog({
   const [quantity, setQuantity] = useState(entry ? String(entry.quantity).replace('.', ',') : '');
   const [reason, setReason] = useState(entry?.reason ?? '');
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [saving, setSaving] = useState(false);
 
   const changeCode = (next: string) => {
@@ -744,7 +746,7 @@ function EntryDialog({
       await onSave({ userId, date, code, quantity: q, unit, reason: reason.trim() || undefined, comment: comment.trim() });
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveWorkEntry'));
     } finally {
       setSaving(false);
     }
@@ -815,7 +817,7 @@ function EntryDialog({
           <span style={s.label}>Pourquoi cette {entry ? 'correction' : 'prestation'} ?</span>
           <input style={s.input} value={comment} maxLength={500} placeholder="ex. oubli de pointage, justificatif reçu…" onChange={(e) => setComment(e.target.value)} />
         </label>
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={save} />
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>
             Annuler
@@ -843,7 +845,7 @@ function CommentDialog({
   onConfirm: (comment: string) => Promise<void>;
 }) {
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [saving, setSaving] = useState(false);
   const s = dialogStyles;
   const confirm = async () => {
@@ -853,7 +855,7 @@ function CommentDialog({
       await onConfirm(comment.trim());
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible');
+      setError(failure(err, 'saveWorkEntry'));
     } finally {
       setSaving(false);
     }
@@ -866,7 +868,7 @@ function CommentDialog({
           <p style={s.subtitle}>{help}</p>
         </div>
         <input style={s.input} autoFocus value={comment} maxLength={500} placeholder="Motif" onChange={(e) => setComment(e.target.value)} />
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={confirm} />
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>
             Annuler
@@ -899,7 +901,7 @@ function OvertimeDialog({
   const [code, setCode] = useState(codes[0]?.code ?? 'HS');
   const [hours, setHours] = useState(String(suggested).replace('.', ','));
   const [comment, setComment] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [saving, setSaving] = useState(false);
   const s = dialogStyles;
   const confirm = async () => {
@@ -911,7 +913,7 @@ function OvertimeDialog({
       await onConfirm(code, h, comment.trim());
       onClose();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible');
+      setError(failure(err, 'saveWorkEntry'));
     } finally {
       setSaving(false);
     }
@@ -947,7 +949,7 @@ function OvertimeDialog({
           <span style={s.label}>Motif</span>
           <input style={s.input} value={comment} maxLength={500} placeholder="ex. rush du samedi, accord du travailleur…" onChange={(e) => setComment(e.target.value)} />
         </label>
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={confirm} />
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>
             Annuler
@@ -983,7 +985,7 @@ function HistoryDialog({ entry, users, onClose }: { entry: WorkEntry; users: Use
         <h2 style={s.title}>
           Historique · {entry.code} {dayLabel(entry.date)}
         </h2>
-        {query.isPending ? (
+        {loadError('loadWorkEntries', query) ?? (query.isPending ? (
           <p style={s.hint}>Chargement…</p>
         ) : (
           (query.data ?? []).map((h) => (
@@ -1000,7 +1002,7 @@ function HistoryDialog({ entry, users, onClose }: { entry: WorkEntry; users: Use
               {h.comment ? <span>« {h.comment} »</span> : null}
             </div>
           ))
-        )}
+        ))}
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>
             Fermer
@@ -1046,7 +1048,6 @@ const styles: Record<string, React.CSSProperties> = {
     backgroundColor: colors.primaryTint,
     color: colors.textPrimary,
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm },
   muted: { color: colors.textSecondary, fontSize: typography.sizes.sm },
   anomalies: {
     border: `1px solid ${colors.border}`,

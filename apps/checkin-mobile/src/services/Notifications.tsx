@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import type { AppNotification } from '@horaires/shared-types';
+import { logError } from '../lib/errors';
 import { apiClient, useAuth } from './AuthService';
 
 // Notifications de la cloche (shift assigné, candidature acceptée, nouveau
@@ -12,6 +13,8 @@ type NotificationsState = {
   items: AppNotification[];
   unreadCount: number;
   isLoading: boolean;
+  // Dernier rechargement raté (les dernières notifications connues restent).
+  error: unknown;
   refresh: () => Promise<void>;
   markRead: (id: string) => void;
   markAllRead: () => void;
@@ -21,6 +24,7 @@ const NotificationsContext = createContext<NotificationsState>({
   items: [],
   unreadCount: 0,
   isLoading: false,
+  error: null,
   refresh: async () => {},
   markRead: () => {},
   markAllRead: () => {},
@@ -31,13 +35,17 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   const [items, setItems] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
 
   const refresh = useCallback(async () => {
     try {
       const list = await apiClient.getNotifications();
       setItems(list.items);
       setUnreadCount(list.unreadCount);
-    } catch {
+      setError(null);
+    } catch (err) {
+      logError(err, 'notifications');
+      setError(err);
       // Dernière liste connue conservée ; nouvel essai au prochain signal.
     } finally {
       setIsLoading(false);
@@ -91,7 +99,7 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
   }, [refresh]);
 
   return (
-    <NotificationsContext.Provider value={{ items, unreadCount, isLoading, refresh, markRead, markAllRead }}>
+    <NotificationsContext.Provider value={{ items, unreadCount, isLoading, error, refresh, markRead, markAllRead }}>
       {children}
     </NotificationsContext.Provider>
   );

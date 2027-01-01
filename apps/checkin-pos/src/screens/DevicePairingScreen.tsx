@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
+import { ApiError } from '@horaires/api-client';
+import { ErrorNotice } from '../components/ErrorNotice';
+import { failure, type Failure } from '../lib/errors';
 import { useDeviceAuth } from '../services/DeviceAuthService';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -14,7 +17,7 @@ export function DevicePairingScreen() {
   const [mode, setMode] = useState<'scan' | 'manual'>('scan');
   const [deviceId, setDeviceId] = useState('');
   const [qrSecret, setQrSecret] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [hasScanned, setHasScanned] = useState(false);
 
@@ -24,7 +27,7 @@ export function DevicePairingScreen() {
     try {
       await pair(id.trim(), secret.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Impossible d'appairer ce terminal");
+      setError(failure(err, 'pairDevice', () => submitPairing(id, secret)));
       setHasScanned(false);
     } finally {
       setIsSubmitting(false);
@@ -39,7 +42,7 @@ export function DevicePairingScreen() {
       if (!parsed.deviceId || !parsed.qrSecret) throw new Error('QR invalide');
       void submitPairing(parsed.deviceId, parsed.qrSecret);
     } catch {
-      setError('QR non reconnu — utilisez la saisie manuelle');
+      setError(failure(new ApiError('validation', { detail: 'QR non reconnu' }), 'pairDevice'));
       setHasScanned(false);
     }
   };
@@ -71,19 +74,25 @@ export function DevicePairingScreen() {
         <View style={styles.form}>
           <TextInput
             style={styles.input}
-            placeholder="Device ID"
+            placeholder="Identifiant de la tablette"
             placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
             value={deviceId}
-            onChangeText={setDeviceId}
+            onChangeText={(v) => {
+              setDeviceId(v);
+              setError(null);
+            }}
           />
           <TextInput
             style={styles.input}
-            placeholder="Code secret (qrSecret)"
+            placeholder="Code de liaison"
             placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
             value={qrSecret}
-            onChangeText={setQrSecret}
+            onChangeText={(v) => {
+              setQrSecret(v);
+              setError(null);
+            }}
           />
           <Pressable
             style={withPressedFeedback(
@@ -102,7 +111,7 @@ export function DevicePairingScreen() {
         </View>
       )}
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ErrorNotice error={error} />
 
       <Pressable style={withPressedFeedback()} onPress={() => setMode(mode === 'scan' ? 'manual' : 'scan')}>
         <Text style={styles.link}>
@@ -173,6 +182,5 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: { opacity: 0.5 },
   buttonText: { color: colors.onPrimary, fontFamily: fonts.semibold, fontSize: typography.sizes.md },
-  error: { color: colors.danger, textAlign: 'center', marginTop: spacing.md },
   link: { color: colors.primary, textAlign: 'center', marginTop: spacing.lg, fontFamily: fonts.medium, fontSize: typography.sizes.sm },
 });

@@ -15,11 +15,12 @@ import {
   toDateInput,
 } from '../lib/format';
 import type { AdminInvitationLink, CompanyDetail, Subscription, SubscriptionPlan, SubscriptionStatus, SubscriptionUpdate } from '../lib/types';
+import { ErrorNotice } from '../components/ErrorNotice';
 import { OnlineBadge, PageHeader, QueryState, StatCard, StatusBadge } from '../components/ui';
 
 export function CompanyDetailPage() {
   const { id = '' } = useParams();
-  const { data, isPending, error } = useQuery({ queryKey: ['company', id], queryFn: () => api.company(id) });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['company', id], queryFn: () => api.company(id) });
 
   return (
     <div>
@@ -27,7 +28,7 @@ export function CompanyDetailPage() {
         <ArrowLeft size={15} />
         Entreprises
       </Link>
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? <CompanyView company={data} /> : null}
     </div>
   );
@@ -221,7 +222,7 @@ function AdminRow({ companyId, admin: a }: { companyId: string; admin: CompanyDe
           ) : null}
         </div>
       </div>
-      {mutation.error ? <span className="error small">{mutation.error.message}</span> : null}
+      <ErrorNotice error={mutation.error} context="adminInvitation" onRetry={() => mutation.mutate()} />
       {result ? (
         <>
           <div className="link-box">
@@ -327,7 +328,7 @@ function SubscriptionCard({ companyId, subscription }: { companyId: string; subs
         </fieldset>
         {canEdit ? (
           <div className="form-actions">
-            {mutation.error ? <span className="error">{mutation.error.message}</span> : null}
+            <ErrorNotice error={mutation.error} context="saveSubscription" />
             {saved && !mutation.isPending ? <span className="success">Enregistré</span> : null}
             <button className="btn btn-primary" disabled={mutation.isPending}>
               {mutation.isPending ? 'Enregistrement…' : 'Enregistrer'}

@@ -2,23 +2,25 @@ import React, { useCallback, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
+import { ApiError, type UserMessage } from '@horaires/api-client';
 import { useDeviceAuth } from '../services/DeviceAuthService';
 import { useOfflineQueue } from '../services/OfflineQueue';
 import { ConfirmationOverlay } from '../components/ConfirmationOverlay';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { Viewfinder } from '../components/Viewfinder';
+import { failure } from '../lib/errors';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
 type Props = { onNavigatePin: () => void };
 
 type Feedback =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; error: UserMessage }
   | { kind: 'queued'; name: string | null; time: string; pinUnchecked: boolean };
 
 const FEEDBACK_DURATION_MS = 2500;
-// Le texte « hors connexion » est plus long à lire.
-const QUEUED_FEEDBACK_DURATION_MS = 4000;
+// Une erreur ou « hors connexion » est plus long à lire.
+const LONG_FEEDBACK_DURATION_MS = 4000;
 
 // Seule identification au scan : le QR rotatif affiché par le téléphone de
 // l'employé (checkin-mobile, encode { userId, code }) — pas de badge
@@ -60,8 +62,8 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
       isProcessing.current = true;
 
       if (!isRotatingQrPayload(data)) {
-        setFeedback({ kind: 'error', message: 'QR non reconnu, réessayez' });
-        resetAfterDelay();
+        setFeedback({ kind: 'error', error: failure(new ApiError('validation', { detail: 'QR non reconnu' }), 'clockInQr') });
+        resetAfterDelay(LONG_FEEDBACK_DURATION_MS);
         return;
       }
 
@@ -76,10 +78,10 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
         resetAfterDelay();
       } else if (outcome.kind === 'queued') {
         setFeedback({ kind: 'queued', name: outcome.name, time: formatTime(outcome.capturedAt), pinUnchecked: false });
-        resetAfterDelay(QUEUED_FEEDBACK_DURATION_MS);
+        resetAfterDelay(LONG_FEEDBACK_DURATION_MS);
       } else {
-        setFeedback({ kind: 'error', message: outcome.message });
-        resetAfterDelay();
+        setFeedback({ kind: 'error', error: outcome.error });
+        resetAfterDelay(LONG_FEEDBACK_DURATION_MS);
       }
     },
     [clockIn, resetAfterDelay],
@@ -146,7 +148,7 @@ export function KioskHomeScreen({ onNavigatePin }: Props) {
               style={styles.fill}
             />
           ) : (
-            <ConfirmationOverlay kind="error" message={feedback.message} style={styles.fill} />
+            <ConfirmationOverlay kind="error" error={feedback.error} style={styles.fill} />
           )}
         </View>
       ) : null}

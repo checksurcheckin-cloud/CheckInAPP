@@ -61,22 +61,15 @@ import type {
 
 export { connectRealtime } from './realtime';
 export type { Socket } from './realtime';
+export { ApiError, errorKind, isNetworkError, type ApiErrorKind } from './errors';
+export { requestJson } from './http';
+export { CRASH_MESSAGE, toUserMessage, type ErrorContext, type UserMessage } from './messages';
+
+import { requestJson } from './http';
 
 // Client HTTP typé partagé par checkin-mobile, checkin-pos et web-manager.
 // But : écrire la logique d'appel API (gestion du token, des erreurs) une
 // seule fois plutôt que de la dupliquer dans les 3 apps.
-
-// Porte le status HTTP pour que les appelants distinguent un vrai rejet
-// (401/403 → identifiants invalides) d'un souci réseau (à réessayer).
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
 
 // React Native n'a pas toujours URLSearchParams disponible selon la version —
 // on construit la query string à la main plutôt que d'en dépendre.
@@ -88,19 +81,17 @@ function toQueryString(params?: Record<string, string | undefined>): string {
   return pairs.length > 0 ? `?${pairs.join('&')}` : '';
 }
 
+// Calculs longs (lecture d'un document par l'IA, prestations d'un mois entier).
+const SLOW_TIMEOUT_MS = 120_000;
+
 interface ApiClientOptions {
   baseUrl: string;
   getAccessToken?: () => string | null;
   onUnauthorized?: () => void; // ex: rediriger vers le login si le token a expiré
   // Abandonne une requête restée sans réponse (réseau qui ne répond plus) :
   // la tablette met alors le pointage en file au lieu d'attendre.
+  // Par défaut 15 s.
   timeoutMs?: number;
-}
-
-// Pas de réponse du serveur (réseau coupé, délai dépassé) — à distinguer
-// d'ApiError, où le serveur a répondu.
-export function isNetworkError(err: unknown): boolean {
-  return !(err instanceof ApiError);
 }
 
 export class ApiClient {
@@ -120,46 +111,25 @@ export class ApiClient {
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
+    timeoutMs = this.timeoutMs,
   ): Promise<T> {
     const token = this.getAccessToken?.();
     // Envoi de fichier : le navigateur pose lui-même le Content-Type
     // multipart (avec sa frontière).
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
 
-    const controller = this.timeoutMs ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}${path}`, {
+    return requestJson<T>(
+      `${this.baseUrl}${path}`,
+      {
         method,
         headers: {
           ...(isForm ? {} : { 'Content-Type': 'application/json' }),
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: isForm ? (body as FormData) : body ? JSON.stringify(body) : undefined,
-        signal: controller?.signal,
-      });
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-
-    if (res.status === 401) {
-      this.onUnauthorized?.();
-    }
-
-    if (!res.ok) {
-      const errorBody = await res.json().catch(() => ({}));
-      throw new ApiError(errorBody.message ?? `Erreur API (${res.status})`, res.status);
-    }
-
-    // 204 (ex: DELETE /shifts/:id) n'a pas de corps — res.json() lèverait une
-    // erreur de parsing sur une réponse vide et empêcherait tout code après
-    // l'appel de s'exécuter (ex: le rechargement de la liste après suppression).
-    if (res.status === 204) {
-      return undefined as T;
-    }
-
-    return res.json() as Promise<T>;
+      },
+      { timeoutMs, onUnauthorized: this.onUnauthorized },
+    );
   }
 
   // ---- Auth ----
@@ -475,7 +445,7 @@ export class ApiClient {
   // Recalcule les brouillons depuis le pointage et les absences.
   recomputeWorkEntries(range: { from: string; to: string; siteId?: string }) {
     // skippedSites : magasins dont le mois est clôturé, laissés tels quels.
-    return this.request<{ created: number; updated: number; removed: number; skippedSites: string[] }>('POST', '/work-entries/recompute', range);
+    return this.request<{ created: number; updated: number; removed: number; skippedSites: string[] }>('POST', '/work-entries/recompute', range, SLOW_TIMEOUT_MS);
   }
 
   createWorkEntry(payload: CreateWorkEntryPayload) {
@@ -524,7 +494,7 @@ export class ApiClient {
   }
 
   createPayrollExport(month: string, siteId: string) {
-    return this.request<PayrollExportSummary & { content: string }>('POST', `/payroll-exports/month/${month}/sites/${siteId}`);
+    return this.request<PayrollExportSummary & { content: string }>('POST', `/payroll-exports/month/${month}/sites/${siteId}`, undefined, SLOW_TIMEOUT_MS);
   }
 
   downloadPayrollExport(id: string) {
@@ -566,7 +536,7 @@ export class ApiClient {
   suggestPayCodes(file: File | Blob, fileName: string) {
     const form = new FormData();
     form.append('file', file, fileName);
-    return this.request<PayCodeSuggestionResult>('POST', '/pay-codes/suggest', form);
+    return this.request<PayCodeSuggestionResult>('POST', '/pay-codes/suggest', form, SLOW_TIMEOUT_MS);
   }
 
   // ---- Absences (décision #42) ----

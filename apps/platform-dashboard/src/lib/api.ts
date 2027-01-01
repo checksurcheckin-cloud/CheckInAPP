@@ -1,3 +1,4 @@
+import { requestJson } from '@horaires/api-client';
 import type {
   AdminInvitationLink,
   AuditEntry,
@@ -17,15 +18,6 @@ const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 // sessionStorage (pas localStorage) : la session de la console disparaît à la
 // fermeture de l'onglet — elle voit toutes les entreprises.
 const TOKEN_KEY = 'checkinapp_platform_token';
-
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number,
-  ) {
-    super(message);
-  }
-}
 
 let onUnauthorized: (() => void) | null = null;
 export function setUnauthorizedHandler(handler: (() => void) | null) {
@@ -51,23 +43,18 @@ export function setToken(token: string | null) {
 
 async function request<T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> {
   const token = getToken();
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  return requestJson<T>(
+    `${API_BASE_URL}${path}`,
+    {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (res.status === 401 && path !== '/platform/auth/login') {
-    onUnauthorized?.();
-  }
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({}));
-    const message = Array.isArray(error.message) ? error.message.join(', ') : error.message;
-    throw new ApiError(message ?? `Erreur API (${res.status})`, res.status);
-  }
-  return res.json() as Promise<T>;
+    { onUnauthorized: path === '/platform/auth/login' ? undefined : () => onUnauthorized?.() },
+  );
 }
 
 export const api = {

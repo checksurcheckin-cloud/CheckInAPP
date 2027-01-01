@@ -7,5 +7,38 @@
   "dependencies": {
     "@horaires/shared-types": "workspace:*",
     "socket.io-client": "^4.7.5"
+  },
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.0",
+    "typescript": "^5.4.0"
+  },
+  "jest": {
+    "rootDir": "src",
+    "testRegex": ".*\\.spec\\.ts$",
+    "testEnvironment": "node",
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": {
+            "module": "commonjs",
+            "target": "es2020",
+            "lib": [
+              "es2020",
+              "dom"
+            ],
+            "strict": true,
+            "esModuleInterop": true,
+            "skipLibCheck": true,
+              "isolatedModules": true
+          }
+        }
+      ]
+    }
   }
 }

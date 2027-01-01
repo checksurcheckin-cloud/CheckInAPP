@@ -1,7 +1,8 @@
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { QueryClient, focusManager, type Query } from '@tanstack/react-query';
+import { QueryCache, QueryClient, focusManager, type Query } from '@tanstack/react-query';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
+import { logError } from './errors';
 
 // Cache des réponses de l'API (voir lib/queries.ts). Une donnée reste
 // "fraîche" 30 s : changer d'onglet dans ce délai l'affiche sans requête ;
@@ -17,6 +18,7 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 const PERSIST_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: (err, query) => logError(err, query.queryKey) }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

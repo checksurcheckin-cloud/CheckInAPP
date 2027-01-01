@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { colors, spacing, radius, typography, nativeShadow, fonts } from '@horaires/ui-tokens';
+import { ApiError, toUserMessage } from '@horaires/api-client';
 import { useDeviceAuth } from '../services/DeviceAuthService';
 import { withPressedFeedback } from '../lib/pressedStyle';
 
@@ -10,12 +11,13 @@ import { withPressedFeedback } from '../lib/pressedStyle';
 // laisse retenter, plutôt que de forcer un ré-appairage.
 export function OfflineScreen() {
   const { retry } = useDeviceAuth();
+  const { title, message } = toUserMessage(new ApiError('network'), 'kioskOffline');
 
   return (
     <View style={styles.container}>
       <View style={styles.card}>
-        <Text style={styles.title}>Connexion au serveur impossible</Text>
-        <Text style={styles.subtitle}>Vérifiez le réseau du terminal, puis réessayez.</Text>
+        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.subtitle}>{message}</Text>
         <Pressable style={withPressedFeedback(styles.button)} onPress={() => void retry()}>
           <Text style={styles.buttonText}>Réessayer</Text>
         </Pressable>

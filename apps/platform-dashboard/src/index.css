@@ -88,9 +88,20 @@ a:hover {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
-.error {
+.error-notice {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--danger-tint);
   color: var(--danger);
-  margin: 0;
+  text-align: left;
+}
+.error-notice strong,
+.error-notice span {
+  display: block;
 }
 .success {
   color: var(--success);

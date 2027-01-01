@@ -10,6 +10,8 @@ import {
   type ContractForm,
   type ContractPayload,
 } from './ContractDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 export type InvitePayload = {
   email: string;
@@ -48,7 +50,7 @@ export function InviteUserDialog({ open, sites, scoped, defaultSiteId, onClose, 
   const [siteId, setSiteId] = useState('');
   const [contract, setContract] = useState<ContractForm>(EMPTY_CONTRACT_FORM);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   // Formulaire vierge à chaque ouverture.
   useEffect(() => {
@@ -92,7 +94,7 @@ export function InviteUserDialog({ open, sites, scoped, defaultSiteId, onClose, 
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'invitation");
+      setError(failure(err, 'inviteUser'));
     } finally {
       setIsSaving(false);
     }
@@ -158,7 +160,7 @@ export function InviteUserDialog({ open, sites, scoped, defaultSiteId, onClose, 
         </p>
         <ContractFields value={contract} onChange={setContract} />
 
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} submit />
 
         <div style={s.actions}>
           <button type="button" className="btn" style={s.secondaryButton} onClick={onClose}>

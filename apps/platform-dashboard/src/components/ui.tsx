@@ -1,6 +1,7 @@
 import React from 'react';
 import { STATUS_LABELS, STATUS_TONES } from '../lib/format';
 import type { SubscriptionStatus } from '../lib/types';
+import { ErrorNotice } from './ErrorNotice';
 
 export function Badge({ tone, children }: { tone: 'info' | 'success' | 'warning' | 'danger' | 'muted'; children: React.ReactNode }) {
   return <span className={`badge badge-${tone}`}>{children}</span>;
@@ -43,8 +44,7 @@ export function StatCard({ label, value, hint }: { label: string; value: React.R
 }
 
 // États communs des pages : chargement et erreur de requête.
-export function QueryState({ isPending, error }: { isPending: boolean; error: Error | null }) {
+export function QueryState({ isPending, error, refetch }: { isPending: boolean; error: Error | null; refetch: () => unknown }) {
   if (isPending) return <p className="muted">Chargement…</p>;
-  if (error) return <p className="error">Impossible de charger les données : {error.message}</p>;
-  return null;
+  return <ErrorNotice error={error} context="loadPlatform" onRetry={refetch} />;
 }

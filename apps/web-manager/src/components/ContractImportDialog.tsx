@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
 import type { ContractType, PayrollStatus, User } from '@horaires/shared-types';
 import { CONTRACT_LABELS, ContractPayload, PAYROLL_STATUS_LABELS, dialogStyles as styles } from './ContractDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 
 type Props = {
   open: boolean;
@@ -131,7 +133,7 @@ export function parseContractsCsv(text: string, users: User[], canManage: (u: Us
 export function ContractImportDialog({ open, users, canManage, onClose, onImport }: Props) {
   const [text, setText] = useState('');
   const [isImporting, setIsImporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const rows = useMemo(() => parseContractsCsv(text, users, canManage), [text, users, canManage]);
   const valid = rows.filter((r): r is Extract<ParsedRow, { ok: true }> => r.ok);
 
@@ -154,7 +156,7 @@ export function ContractImportDialog({ open, users, canManage, onClose, onImport
       await onImport(valid.map((r) => ({ userId: r.user.id, payload: r.payload })));
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'import");
+      setError(failure(err, 'importContracts'));
     } finally {
       setIsImporting(false);
     }
@@ -212,7 +214,7 @@ export function ContractImportDialog({ open, users, canManage, onClose, onImport
           </div>
         ) : null}
 
-        {error ? <p style={styles.error}>{error}</p> : null}
+        <ErrorNotice error={error} onRetry={handleImport} />
 
         <div style={styles.actions}>
           <button className="btn" style={styles.secondaryButton} onClick={close}>

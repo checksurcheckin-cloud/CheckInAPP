@@ -3,7 +3,8 @@ import { View, StyleSheet, ActivityIndicator, Text, Animated } from 'react-nativ
 import * as ScreenCapture from 'expo-screen-capture';
 import QRCode from 'react-native-qrcode-svg';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
-import { ApiError } from '@horaires/api-client';
+import { failure, type Failure } from '../lib/errors';
+import { ErrorNotice } from './ErrorNotice';
 import { apiClient } from '../services/AuthService';
 import { CountdownRing } from './CountdownRing';
 
@@ -22,7 +23,7 @@ export function PersonalQrCode() {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const [payload, setPayload] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const opacity = useRef(new Animated.Value(1)).current;
@@ -40,7 +41,7 @@ export function PersonalQrCode() {
       setPayload(nextPayload);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de générer le QR');
+      setError(failure(err, 'loadQr', refresh));
     } finally {
       setIsLoading(false);
     }
@@ -76,7 +77,7 @@ export function PersonalQrCode() {
           ) : null}
         </View>
       </CountdownRing>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <ErrorNotice error={error} />
     </View>
   );
 }
@@ -103,5 +104,4 @@ const makeStyles = ({ colors: c, typography, spacing, radius }: Theme) =>
     alignItems: 'center',
     justifyContent: 'center',
   },
-  error: { color: c.danger.fg, marginTop: spacing.lg, ...typography.small,  textAlign: 'center' },
 });

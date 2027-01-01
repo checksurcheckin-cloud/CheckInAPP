@@ -27,7 +27,9 @@ import {
   useSites,
   useUsers,
 } from '../lib/queries';
-import { ConfirmationBanner } from '../components/ConfirmationBanner';
+import { ConfirmationBanner, type Banner } from '../components/ConfirmationBanner';
+import { loadError } from '../components/ErrorNotice';
+import { failure } from '../lib/errors';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { withPressedFeedback } from '../lib/pressedStyle';
 import { NotificationBell } from '../components/NotificationBell';
@@ -117,7 +119,7 @@ export function ShiftMarketplaceScreen() {
   const refreshNow = useManualRefresh(REFRESHED_KEYS);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [banner, setBanner] = useState<Banner | null>(null);
   // Shift qu'on veut prendre un jour où l'on s'est déclaré indisponible :
   // on demande d'abord s'il faut lever l'indisponibilité ce jour-là.
   const [unavailablePrompt, setUnavailablePrompt] = useState<{
@@ -172,7 +174,7 @@ export function ShiftMarketplaceScreen() {
       await load();
       setBanner({ kind: 'success', message: 'Shift proposé à vos collègues' });
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la proposition' });
+      setBanner({ kind: 'error', ...failure(err, 'offerShift', () => offerShift(assignmentId)) });
     } finally {
       setBusyId(null);
     }
@@ -191,7 +193,7 @@ export function ShiftMarketplaceScreen() {
       // 400 si déjà candidat, 409 si un shift chevauche déjà ce créneau ou
       // si l'employé s'est déclaré indisponible — dans tous les cas,
       // l'utilisateur doit voir pourquoi ça n'a pas marché.
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : 'Échec de la candidature' });
+      setBanner({ kind: 'error', ...failure(err, 'applyToOffer', () => applyToOffer(entry)) });
     } finally {
       setBusyId(null);
     }
@@ -231,7 +233,7 @@ export function ShiftMarketplaceScreen() {
         await apiClient.updateAvailability(blocking.record.id, fullDay);
       }
     } catch (err) {
-      setBanner({ kind: 'error', message: err instanceof Error ? err.message : "Impossible de lever l'indisponibilité" });
+      setBanner({ kind: 'error', ...failure(err, 'saveAvailability') });
       setBusyId(null);
       return;
     }
@@ -452,11 +454,11 @@ export function ShiftMarketplaceScreen() {
         <View style={styles.px}>
           {banner ? (
             <View style={styles.bannerWrap}>
-              <ConfirmationBanner kind={banner.kind} message={banner.message} onHide={() => setBanner(null)} />
+              <ConfirmationBanner banner={banner} onHide={() => setBanner(null)} />
             </View>
           ) : null}
 
-          {isLoading ? (
+          {loadError('loadSwaps', myShiftsQuery, openOffersQuery) ?? (isLoading ? (
             <ActivityIndicator style={styles.loader} color={c.primary} />
           ) : rows.length === 0 ? (
             <View style={styles.emptyState}>
@@ -478,7 +480,7 @@ export function ShiftMarketplaceScreen() {
             </View>
           ) : (
             <View style={styles.list}>{rows.map(renderCard)}</View>
-          )}
+          ))}
         </View>
       </ScrollView>
 

@@ -6,6 +6,8 @@ import type { Site } from '@horaires/shared-types';
 import { apiClient, useAuth } from '../services/AuthService';
 import { queryKeys, useJointCommittees, useSiteScope } from '../lib/queries';
 import { SiteForm } from '../components/SiteForm';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 const NO_SITES: Site[] = [];
 
@@ -21,6 +23,7 @@ export function SitesPage() {
   const jointCommittees = useJointCommittees().data ?? [];
 
   const [editingSiteId, setEditingSiteId] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const [busySiteId, setBusySiteId] = useState<string | null>(null);
   // Change après chaque enregistrement : le formulaire repart vide.
   const [formVersion, setFormVersion] = useState(0);
@@ -34,9 +37,12 @@ export function SitesPage() {
 
   const removeSite = async (siteId: string) => {
     setBusySiteId(siteId);
+    setError(null);
     try {
       await apiClient.deleteSite(siteId);
       await load();
+    } catch (err) {
+      setError(failure(err, 'deleteSite', () => removeSite(siteId)));
     } finally {
       setBusySiteId(null);
     }
@@ -59,7 +65,8 @@ export function SitesPage() {
         onCancel={editingSite ? () => setEditingSiteId(null) : undefined}
       />
 
-      {isLoading ? (
+      <ErrorNotice error={error} />
+      {loadError('loadSites', sitesQuery) ?? (isLoading ? (
         <p style={styles.muted}>Chargement…</p>
       ) : sites.length === 0 ? (
         <p style={styles.muted}>Aucun site enregistré.</p>
@@ -108,7 +115,7 @@ export function SitesPage() {
             </div>
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, View, Text, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { colors, spacing, typography, radius, nativeShadow, fonts } from '@horaires/ui-tokens';
+import type { UserMessage } from '@horaires/api-client';
 
 type Props =
   | { kind: 'clock'; type: 'clock_in' | 'clock_out'; name: string; time: string; style?: StyleProp<ViewStyle> }
-  | { kind: 'error'; message: string; style?: StyleProp<ViewStyle> }
+  | { kind: 'error'; error: UserMessage; style?: StyleProp<ViewStyle> }
   // Hors connexion (décision #53) : gardé sur la tablette, envoyé au retour
   // du réseau. Arrivée ou départ, et pour le PIN sa validité, ne seront connus
   // qu'à ce moment-là — l'écran ne promet rien de plus.
@@ -62,7 +63,10 @@ export function ConfirmationOverlay(props: Props) {
           </Text>
         </>
       ) : (
-        <Text style={styles.title}>{props.message}</Text>
+        <>
+          <Text style={styles.title}>{props.error.title}</Text>
+          <Text style={styles.subtitle}>{props.error.message}</Text>
+        </>
       )}
     </Animated.View>
   );

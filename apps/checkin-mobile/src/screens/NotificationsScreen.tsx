@@ -18,6 +18,8 @@ import {
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { AppNotification, NotificationType } from '@horaires/shared-types';
+import { toUserMessage } from '@horaires/api-client';
+import { ErrorNotice } from '../components/ErrorNotice';
 import { useTheme, useThemedStyles, type Theme } from '../theme';
 import { useNotifications } from '../services/Notifications';
 import { withPressedFeedback } from '../lib/pressedStyle';
@@ -140,7 +142,7 @@ export function NotificationsScreen() {
   const { colors: c } = useTheme();
   const styles = useThemedStyles(makeStyles);
   const navigation = useNavigation<any>();
-  const { items, unreadCount, isLoading, refresh, markRead, markAllRead } = useNotifications();
+  const { items, unreadCount, isLoading, error, refresh, markRead, markAllRead } = useNotifications();
   const [filter, setFilter] = useState<Filter>('all');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -313,6 +315,8 @@ export function NotificationsScreen() {
 
       {isLoading && items.length === 0 ? (
         <ActivityIndicator style={styles.loader} color={c.primary} />
+      ) : error && items.length === 0 ? (
+        <ErrorNotice error={{ ...toUserMessage(error, 'loadNotifications'), retry: () => void refresh() }} />
       ) : (
         <SectionList
           sections={sections}

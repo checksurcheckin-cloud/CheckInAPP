@@ -23,12 +23,12 @@ function describeChange(entry: AuditEntry): string {
 }
 
 export function AuditPage() {
-  const { data, isPending, error } = useQuery({ queryKey: ['audit'], queryFn: api.audit });
+  const { data, isPending, error, refetch } = useQuery({ queryKey: ['audit'], queryFn: api.audit });
 
   return (
     <div>
       <PageHeader title="Journal" subtitle="Les 100 dernières modifications faites depuis la console" />
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? (
         <div className="card table-card">
           <table>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Check, Copy } from 'lucide-react';
+import { ErrorNotice } from '../components/ErrorNotice';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { PLAN_LABELS, STATUS_LABELS, formatDateTime, fromDateInput } from '../lib/format';
@@ -178,7 +179,7 @@ export function NewCompanyPage() {
             </section>
           </fieldset>
           <div className="form-actions">
-            {mutation.error ? <span className="error">{mutation.error.message}</span> : null}
+            <ErrorNotice error={mutation.error} context="createCompany" />
             <button className="btn btn-primary" disabled={mutation.isPending}>
               {mutation.isPending ? 'Création…' : 'Créer l’entreprise'}
             </button>

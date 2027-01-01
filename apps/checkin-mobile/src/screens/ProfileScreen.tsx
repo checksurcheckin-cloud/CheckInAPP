@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Alert, ScrollView, RefreshControl } from 'react-native';
 import { Eye, EyeOff, LogOut } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { failure } from '../lib/errors';
 import { apiClient, useAuth } from '../services/AuthService';
 import { TimeEntryHistory } from '../components/TimeEntryHistory';
 import { queryKeys, useManualRefresh, useRefreshOnFocus } from '../lib/queries';
@@ -26,6 +27,7 @@ export function ProfileScreen() {
   // PIN tablette (checkin-pos) — masqué par défaut, l'employé l'affiche au
   // besoin. undefined = pas encore chargé, null = aucun PIN attribué.
   const [pin, setPin] = useState<string | null | undefined>(undefined);
+  const [pinError, setPinError] = useState<string | null>(null);
   const [isPinVisible, setIsPinVisible] = useState(false);
   useRefreshOnFocus(REFRESHED_KEYS);
   const refreshNow = useManualRefresh(REFRESHED_KEYS);
@@ -40,10 +42,11 @@ export function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       setIsPinVisible(false);
+      setPinError(null);
       apiClient
         .getMyPin()
         .then(({ pin: value }) => setPin(value))
-        .catch(() => setPin(null));
+        .catch((err) => setPinError(failure(err, 'loadPin').title));
     }, []),
   );
 
@@ -83,7 +86,9 @@ export function ProfileScreen() {
           <Text style={styles.pinLabel}>Code PIN tablette</Text>
           <Text style={styles.pinHelper}>Pour pointer sur la tablette sans votre téléphone.</Text>
         </View>
-        {pin === undefined ? null : pin === null ? (
+        {pin === undefined ? (
+          pinError ? <Text style={styles.pinMissing}>{pinError}</Text> : null
+        ) : pin === null ? (
           <Text style={styles.pinMissing}>Demandez-le à votre manager</Text>
         ) : (
           <Pressable

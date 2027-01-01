@@ -5,7 +5,7 @@ import { formatDateTime, formatDuration } from '../lib/format';
 import { Badge, PageHeader, QueryState, StatCard } from '../components/ui';
 
 export function HealthPage() {
-  const { data, isPending, error, dataUpdatedAt } = useQuery({
+  const { data, isPending, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: ['health'],
     queryFn: api.health,
     refetchInterval: 30_000,
@@ -18,7 +18,7 @@ export function HealthPage() {
         subtitle={dataUpdatedAt ? `Vérifié ${formatDateTime(new Date(dataUpdatedAt).toISOString())} · actualisé toutes les 30 s` : undefined}
         actions={data ? <Badge tone={data.status === 'ok' ? 'success' : 'danger'}>{data.status === 'ok' ? 'Opérationnel' : 'Dégradé'}</Badge> : null}
       />
-      <QueryState isPending={isPending} error={error} />
+      <QueryState isPending={isPending} error={error} refetch={refetch} />
       {data ? (
         <>
           <div className="stats">

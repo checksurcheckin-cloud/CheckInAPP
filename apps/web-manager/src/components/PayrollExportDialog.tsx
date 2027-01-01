@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileDown } from 'lucide-react';
 import { colors, spacing, radius, typography } from '@horaires/ui-tokens';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys } from '../lib/queries';
 import { dialogStyles } from './ContractDialog';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from './ErrorNotice';
 
 const CATEGORY: Record<string, string> = {
   all: 'toutes catégories',
@@ -46,7 +47,7 @@ export function PayrollExportDialog({
   const query = useQuery({ queryKey: key, queryFn: () => apiClient.getPayrollExportPreview(month, siteId) });
   const data = query.data;
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
   const s = dialogStyles;
 
   const generate = async () => {
@@ -57,18 +58,19 @@ export function PayrollExportDialog({
       saveFile(file.fileName, file.content);
       await queryClient.invalidateQueries({ queryKey: key });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "L'export a échoué");
+      setError(failure(err, 'exportPayroll', generate));
     } finally {
       setBusy(false);
     }
   };
 
   const redownload = async (id: string) => {
+    setError(null);
     try {
       const file = await apiClient.downloadPayrollExport(id);
       saveFile(file.fileName, file.content);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Téléchargement impossible');
+      setError(failure(err, 'exportPayroll', () => redownload(id)));
     }
   };
 
@@ -86,7 +88,7 @@ export function PayrollExportDialog({
           </p>
         </div>
 
-        {query.isPending || !data ? (
+        {loadError('loadWorkEntries', query) ?? (query.isPending || !data ? (
           <p style={s.hint}>Préparation…</p>
         ) : (
           <>
@@ -196,9 +198,9 @@ export function PayrollExportDialog({
               </div>
             ) : null}
           </>
-        )}
+        ))}
 
-        {error ? <p style={s.error}>{error}</p> : null}
+        <ErrorNotice error={error} />
 
         <div style={s.actions}>
           <button className="btn" style={s.secondaryButton} onClick={onClose}>

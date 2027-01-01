@@ -10,6 +10,8 @@ import { SiteSelect } from '../components/SiteSelect';
 import { NeedsCalendar, type NeedDrafts } from '../components/NeedsCalendar';
 import { mergeNeedLines } from '../lib/needs';
 import { WEEKDAY_LABELS_FR, durationMinutesFromTimeRange, formatDurationLabel } from '../lib/date';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorNotice, loadError } from '../components/ErrorNotice';
 
 const NO_SITES: Site[] = [];
 const NEW_LINE: StaffingNeedLine = { startTime: '09:00', endTime: '17:00', roleNeeded: null, count: 1 };
@@ -84,7 +86,7 @@ export function NeedsPage() {
         </p>
       ) : null}
 
-      {!siteId || needsQuery.isPending ? (
+      {loadError('loadNeeds', scopeQuery, needsQuery) ?? (!siteId || needsQuery.isPending ? (
         <p style={styles.muted}>Chargement…</p>
       ) : needs ? (
         <>
@@ -119,9 +121,7 @@ export function NeedsPage() {
             onEditDate={(date, lines, isException) => setEditing({ date, lines, isException })}
           />
         </>
-      ) : (
-        <p style={styles.muted}>Impossible de charger les besoins de ce magasin.</p>
-      )}
+      ) : null)}
 
       {editing && siteId ? (
         <div style={styles.overlay} onClick={() => setEditing(null)}>
@@ -174,7 +174,7 @@ function NeedsCard({
 }) {
   const [draft, setDraft] = useState<StaffingNeedLine[]>(lines);
   const [isSaving, setIsSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ErrorState>(null);
 
   // Rechargé (enregistrement ici ou par un autre admin) : repart des données
   // à jour.
@@ -200,7 +200,7 @@ function NeedsCard({
       setDraft(merged);
       await onSave(merged);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Échec de l'enregistrement");
+      setError(failure(err, 'saveNeeds'));
     } finally {
       setIsSaving(false);
     }
@@ -288,7 +288,7 @@ function NeedsCard({
           </>
         ) : null}
       </div>
-      {error ? <p style={styles.error}>{error}</p> : null}
+      <ErrorNotice error={error} onRetry={save} />
     </div>
   );
 }
@@ -391,5 +391,4 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: typography.sizes.sm,
     cursor: 'pointer',
   },
-  error: { color: colors.danger, fontSize: typography.sizes.sm, margin: 0 },
 };

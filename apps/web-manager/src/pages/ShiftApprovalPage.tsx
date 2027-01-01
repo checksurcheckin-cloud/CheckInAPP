@@ -3,13 +3,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Check, Megaphone, Users, X } from 'lucide-react';
 import { colors, spacing, radius, typography, shadows } from '@horaires/ui-tokens';
 import type { ComplianceViolation, PendingShiftOffer, ProposeShiftOnMarketPayload, Shift, Site, User } from '@horaires/shared-types';
-import { ApiError } from '@horaires/api-client';
 import { apiClient } from '../services/AuthService';
 import { queryKeys, useMarketCompliance, usePendingOffers, useSiteScope, useUsers } from '../lib/queries';
 import { ComplianceBadge } from '../components/ComplianceBadge';
 import { Dialog } from '../components/Dialog';
 import { MarketProposalDialog, marketScopeLabel } from '../components/MarketProposalDialog';
 import { durationMinutes, formatDurationLabel } from '../lib/date';
+import { failure, type ErrorState } from '../lib/errors';
+import { ErrorDialog } from '../components/ErrorNotice';
 
 const NO_OFFERS: PendingShiftOffer[] = [];
 const NO_USERS: User[] = [];
@@ -33,7 +34,7 @@ export function ShiftApprovalPage() {
   const sites = scopeQuery.data?.sites ?? NO_SITES;
   const isLoading = offersQuery.isPending || usersQuery.isPending || scopeQuery.isPending;
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [error, setError] = useState<Exclude<ErrorState, string>>(null);
   // Candidat sélectionné dans le menu déroulant, par offre — par défaut le
   // premier candidat s'il y en a.
   const [selectedCandidate, setSelectedCandidate] = useState<Record<string, string>>({});
@@ -116,7 +117,7 @@ export function ShiftApprovalPage() {
       // shift qui chevauche celui-ci dans le temps, ou s'est déclaré
       // indisponible — sans ce catch, l'erreur passait inaperçue et le
       // bouton semblait ne rien faire pour la ligne.
-      setErrorMessage(err instanceof ApiError ? err.message : 'Impossible de valider ce candidat');
+      setError(failure(err, 'approveSwap', () => confirmApprove(offer, userId, acknowledged)));
     } finally {
       setBusyId(null);
     }
@@ -128,7 +129,7 @@ export function ShiftApprovalPage() {
       await apiClient.rejectMarketEntry(offer);
       await load();
     } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : "Impossible de retirer cette offre");
+      setError(failure(err, 'rejectSwap', () => reject(offer)));
     } finally {
       setBusyId(null);
     }
@@ -353,14 +354,7 @@ export function ShiftApprovalPage() {
         <p style={styles.alertHint}>Ce n'est pas bloquant ; une validation malgré ces alertes est tracée.</p>
       </Dialog>
 
-      <Dialog
-        open={errorMessage !== null}
-        variant="warning"
-        title="Action impossible"
-        message={errorMessage ?? ''}
-        cancelLabel="Compris"
-        onClose={() => setErrorMessage(null)}
-      />
+      <ErrorDialog error={error} onClose={() => setError(null)} />
     </div>
   );
 }
